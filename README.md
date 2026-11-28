@@ -199,6 +199,14 @@ first 32768 values), so the memory a kit needs stays about the same. Not tried y
    rows; **Record everything again** starts over. eMIMICmkr can't hear a change made inside the plugin
    (another kit piece on the same note, a mic or an effect), so after one of those record everything
    again. Either way, a zone's old hits that the new recording doesn't make are removed.
+   **Zones from another library**: a library missing a zone (SD3's Metal Foundry has no snare sidestick, say)
+   can borrow it from another. Record the first kit, then load the other library, type the **same kit name**,
+   tick only the missing rows (same piece, Snare) and record: the new hits join the piece's folder and Convert
+   builds one instrument from both. When the second recording comes from another library or plugin, the zones,
+   name, library and picture recorded before stay, and the new hits are brought to their level: a zone both
+   tables have (the snare's CENTER row, ticked or not) is played once at the loudest velocity recorded before
+   and compared over its first quarter second; the change shows in the recording's report. With separate
+   mics, record both the same way.
    **Settings...** (next to Mics) has two pages. **Kit pieces** sets defaults for each kind of piece: kick,
    snare, toms, hi-hat, ride, crashes (with splashes and chinas) and percussion. Each has its own **most hits per
    zone** (in place of the main one), **softest** and **hardest velocity**, and **longest recording**; how long its

@@ -202,6 +202,128 @@ juce::Array<juce::File> hitFiles (const ZoneJob& job, const KitMap& map, const j
             out.add (f);
     return out;
 }
+
+/** What the Mimic shows for a piece, from the rows recorded for it; the library is the kit's
+    name when no row gives one. */
+WavToMci::PieceInfo infoOf (const juce::Array<KitZone>& zones, const juce::String& piece, const juce::String& kitName)
+{
+    WavToMci::PieceInfo info;
+    for (const auto& z : zones)
+        if (z.piece == piece)
+        {
+            if (info.name.isEmpty()) info.name = z.name.trim();
+            if (info.library.isEmpty()) info.library = z.library.trim();
+            if (info.image.getSize() == 0) info.image = z.image;
+        }
+    if (info.library.isEmpty())
+        info.library = kitName.trim();
+    return info;
+}
+
+/** A "key: value" line of a recording.txt or mimic.txt. */
+juce::String valueOf (const juce::File& file, const juce::String& key)
+{
+    for (const auto& line : juce::StringArray::fromLines (file.loadFileAsString()))
+        if (line.startsWith (key + ": "))
+            return line.fromFirstOccurrenceOf (": ", false, false).trim();
+    return {};
+}
+
+/** How loud a hit starts: its RMS over the first quarter second, every channel. */
+double onsetLevel (const juce::AudioBuffer<float>& hit, double sampleRate)
+{
+    const int n = juce::jmin (hit.getNumSamples(), (int) (0.25 * sampleRate));
+    double sum = 0.0;
+    for (int c = 0; c < hit.getNumChannels(); ++c)
+        for (int i = 0; i < n; ++i)
+            sum += (double) hit.getSample (c, i) * hit.getSample (c, i);
+    return n > 0 && hit.getNumChannels() > 0 ? std::sqrt (sum / (n * hit.getNumChannels())) : 0.0;
+}
+
+juce::AudioBuffer<float> readWav (const juce::File& file)
+{
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (file.createInputStream().release(), true));
+    juce::AudioBuffer<float> out;
+    if (reader != nullptr)
+    {
+        out.setSize ((int) reader->numChannels, (int) reader->lengthInSamples);
+        reader->read (&out, 0, out.getNumSamples(), 0, true, true);
+    }
+    return out;
+}
+
+/** A piece this recording adds zones to, from another library (or plugin) than the zones
+    recorded for it before: those stay, as do its name, library and picture, and the new hits
+    are brought to their level. */
+struct Borrowing
+{
+    float gain = 1.0f;
+    juce::String note;   // for the report
+};
+
+std::map<juce::String, Borrowing> borrowingsFor (const std::vector<ZoneJob>& jobs, const juce::Array<KitZone>& zones,
+                                                 const KitMap& map, const BatchRecorder::Settings& settings,
+                                                 const juce::File& root, const juce::String& pluginName,
+                                                 HitRenderer& renderer)
+{
+    std::map<juce::String, Borrowing> out;
+    for (const auto& job : jobs)
+    {
+        const auto& piece = job.zone.piece;
+        if (out.count (piece) > 0)
+            continue;
+        const auto pieceFolder = job.folder.getParentDirectory();
+        juce::Array<juce::File> earlier;   // zone folders recorded before, not by this recording
+        for (const auto& info : pieceFolder.findChildFiles (juce::File::findFiles, true, BatchRecorder::zoneInfoFile))
+        {
+            const auto folder = info.getParentDirectory();
+            if (std::none_of (jobs.begin(), jobs.end(), [&] (const ZoneJob& j) { return j.folder == folder; }))
+                earlier.add (folder);
+        }
+        if (earlier.isEmpty())
+            continue;
+        const auto before = valueOf (pieceFolder.getChildFile (WavToMci::infoFile), "library");
+        const bool otherLibrary = before.isNotEmpty() && before != infoOf (zones, piece, map.kitName).library;
+        const bool otherPlugin = std::any_of (earlier.begin(), earlier.end(), [&] (const juce::File& f)
+            { return valueOf (f.getChildFile (BatchRecorder::zoneInfoFile), "plugin") != pluginName; });
+        if (! otherLibrary && ! otherPlugin)
+            continue;
+
+        Borrowing b;
+        // A zone both recorded, played here at the loudest velocity it was recorded at.
+        for (const auto& row : map.zones)
+        {
+            const auto folder = BatchRecorder::fileFor (root, map.kitName, row, 1, 1).getParentDirectory();
+            if (row.piece != piece || ! earlier.contains (folder))
+                continue;
+            juce::File loudest;
+            int velocity = 0;
+            for (const auto& f : folder.findChildFiles (juce::File::findFiles, false, "*.wav;*.WAV"))
+                if (const int v = f.getFileNameWithoutExtension().fromLastOccurrenceOf ("v", false, false).getIntValue(); v > velocity)
+                {
+                    velocity = v;
+                    loudest = f;
+                }
+            if (velocity == 0)
+                continue;
+            renderer.setMaxSeconds (settings.secondsFor (row));
+            const auto was = onsetLevel (readWav (loudest), settings.render.sampleRate);
+            const auto now = onsetLevel (renderer.renderHit (row.note, velocity, row.cc4), settings.render.sampleRate);
+            if (was <= 0.0 || now <= 0.0)
+                continue;
+            b.gain = (float) juce::jlimit (0.0625, 16.0, was / now);   // within 24 dB
+            const auto db = juce::Decibels::gainToDecibels (b.gain);
+            b.note = piece + ": the new zones were brought " + (db >= 0 ? "up " : "down ") + juce::String (std::abs (db), 1)
+                     + " dB to match " + row.label + " as recorded before.";
+            break;
+        }
+        if (b.note.isEmpty())
+            b.note = piece + ": no zone recorded before is in this kit's table, so the new zones keep their own level.";
+        out[piece] = b;
+    }
+    return out;
+}
 } // namespace
 
 BatchRecorder::Plan BatchRecorder::plan (const KitMap& map, const Settings& settings, const juce::File& root,
@@ -248,6 +370,7 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
     juce::StringArray silent, failed;
 
     HitRenderer renderer (plugin, settings.render);
+    const auto borrowings = borrowingsFor (jobs, zones, map, settings, root, plugin.getName(), renderer);
     for (const auto& job : jobs)
     {
         const auto& zone = job.zone;
@@ -288,6 +411,8 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
                 ++silentHits;
                 continue;
             }
+            if (const auto b = borrowings.find (zone.piece); b != borrowings.end())
+                hit.applyGain (b->second.gain);
             if (writeWav (file, hit, settings.render.sampleRate))
                 ++written;
             else
@@ -302,19 +427,12 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
     for (const auto& zone : zones)
         if (described.insert (zone.piece).second)
         {
-            WavToMci::PieceInfo info;
-            for (const auto& z : zones)
-                if (z.piece == zone.piece)
-                {
-                    if (info.name.isEmpty()) info.name = z.name.trim();
-                    if (info.library.isEmpty()) info.library = z.library.trim();
-                    if (info.image.getSize() == 0) info.image = z.image;
-                }
-            if (info.library.isEmpty())
-                info.library = map.kitName.trim();
+            const auto info = infoOf (zones, zone.piece, map.kitName);
             const auto folder = fileFor (root, map.kitName, zone, 1, 1).getParentDirectory().getParentDirectory();
             if (! folder.isDirectory())
                 continue;
+            if (borrowings.count (zone.piece) > 0 && folder.getChildFile (WavToMci::infoFile).existsAsFile())
+                continue;   // the name, library and picture of the zones recorded before stay
             folder.getChildFile (WavToMci::infoFile).replaceWithText (WavToMci::infoText (info));
             const auto png = folder.getChildFile (WavToMci::imageFile);
             if (info.image.getSize() > 0)
@@ -327,6 +445,8 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
                           + root.getChildFile (safeName (map.kitName)).getFullPathName() + ".";
     if (kept > 0)
         report << " Kept " << kept << " recorded before.";
+    for (const auto& [piece, b] : borrowings)
+        report << "\n" << b.note;
     if (! silent.isEmpty())
         report << "\nNo sound from: " << silent.joinIntoString (", ") << ".";
     if (! failed.isEmpty())

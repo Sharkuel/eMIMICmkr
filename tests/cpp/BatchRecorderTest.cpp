@@ -324,6 +324,73 @@ bool hatPadBuilds (const juce::File& root)
     return ok;
 }
 
+/** A second library adding a zone to a piece: the zones and name recorded before stay, and the
+    new hits come at the level of a zone both have. The same library recording one row again
+    changes nothing of that. */
+bool borrowedZoneMatches (const juce::File& root)
+{
+    auto rms = [] (const juce::File& f)
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (f.createInputStream().release(), true));
+        juce::AudioBuffer<float> b ((int) r->numChannels, (int) r->lengthInSamples);
+        r->read (&b, 0, b.getNumSamples(), 0, true, true);
+        return b.getRMSLevel (0, 0, juce::jmin (b.getNumSamples(), 11025));
+    };
+    FakeDrums plugin;
+    emk::BatchRecorder::Settings settings;
+    settings.hitsPerZone = 2;
+    settings.fitMimicLimits = false;
+    settings.render.maxSeconds = 0.5;
+
+    emk::KitMap a;
+    a.kitName = "Borrow Kit";
+    a.zones.add ({ "Snare", "SNARE1 CENTER", 38 });
+    a.zones.add ({ "Snare", "SNARE1 RIMSHOT", 40 });
+    for (auto& z : a.zones) { z.name = "Foundry Snare"; z.library = "Library A"; }
+    emk::BatchRecorder::record (plugin, a, settings, root, [] (const auto&) { return true; });
+    // Library A plays at half the level library B (the same fake drum) does.
+    const auto center = emk::BatchRecorder::fileFor (root, a.kitName, a.zones[0], 1, 127);
+    for (const auto& f : center.getParentDirectory().findChildFiles (juce::File::findFiles, false, "*.wav"))
+    {
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::AudioFormatReader> r (wav.createReaderFor (f.createInputStream().release(), true));
+        juce::AudioBuffer<float> buf ((int) r->numChannels, (int) r->lengthInSamples);
+        r->read (&buf, 0, buf.getNumSamples(), 0, true, true);
+        r.reset();
+        buf.applyGain (0.5f);
+        emk::BatchRecorder::writeWav (f, buf, settings.render.sampleRate);
+    }
+
+    emk::KitMap b;
+    b.kitName = a.kitName;
+    b.zones.add ({ "Snare", "SNARE1 CENTER", 38, -1, false });
+    b.zones.add ({ "Snare", "SNARE1 SIDESTICK", 37 });
+    for (auto& z : b.zones) { z.name = "Other Snare"; z.library = "Library B"; }
+    const auto report = emk::BatchRecorder::record (plugin, b, settings, root, [] (const auto&) { return true; });
+    const auto side = emk::BatchRecorder::fileFor (root, b.kitName, b.zones[1], 1, 127);
+    const auto info = side.getParentDirectory().getParentDirectory().getChildFile (emk::WavToMci::infoFile).loadFileAsString();
+    // A fresh, unmatched sidestick hit for comparison.
+    emk::HitRenderer renderer (plugin, settings.render);
+    renderer.setMaxSeconds (0.5);
+    const auto fresh = renderer.renderHit (37, 127);
+    const auto freshRms = fresh.getRMSLevel (0, 0, juce::jmin (fresh.getNumSamples(), 11025));
+    const auto ratio = side.existsAsFile() ? rms (side) / freshRms : 0.0f;
+    const bool kept = emk::BatchRecorder::fileFor (root, a.kitName, a.zones[1], 1, 127).existsAsFile();
+
+    // Library A again, one row: nothing borrowed.
+    emk::KitMap again = a;
+    again.zones.getReference (1).enabled = false;
+    const auto sameReport = emk::BatchRecorder::record (plugin, again, settings, root, [] (const auto&) { return true; });
+
+    const bool ok = std::abs (juce::Decibels::gainToDecibels (ratio) + 6.0f) < 1.0f && report.contains ("down 6.")
+                    && info.contains ("Library A") && info.contains ("Foundry Snare") && kept
+                    && ! sameReport.contains ("dB to match") && ! sameReport.contains ("keep their own level");
+    std::printf ("borrowed zone %s (level %.1f dB; %s)\n", ok ? "ok" : "WRONG", juce::Decibels::gainToDecibels (ratio),
+                 report.fromFirstOccurrenceOf ("\n", false, false).toRawUTF8());
+    return ok;
+}
+
 /** Deleting WAV hits after converting takes only what the recorder made, and where Mimic files go. */
 bool recordedWavsRemoved (const juce::File& root)
 {
@@ -1466,7 +1533,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && borrowedZoneMatches (root) && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;
