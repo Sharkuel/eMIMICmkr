@@ -1344,9 +1344,17 @@ WavToMci::Report WavToMci::run (const juce::Array<juce::File>& inputs, const juc
         }
         log (name + ": " + counts.joinIntoString (", "));
 
-        std::vector<std::pair<juce::String, bool>> builds { { name, false } };
-        if (piece.family == "hat" && options.hatAsRide)
-            builds.emplace_back (name + " 3-zone", true);
+        // A hi-hat can also, or instead, be built for a cymbal pad (Settings > Kit pieces > Hi-hat).
+        const auto hatPad = options.pieces[PieceDefaults::hiHat].hatPad;
+        std::vector<std::pair<juce::String, bool>> builds;
+        if (piece.family == "hat" && hatPad == PieceDefaults::padOnly)
+            builds.emplace_back (name, true);
+        else
+        {
+            builds.emplace_back (name, false);
+            if (piece.family == "hat" && (options.hatAsRide || hatPad == PieceDefaults::hatAndPad))
+                builds.emplace_back (name + " 3-zone", true);
+        }
 
         int read = 0;
         const double expected = std::max (1, hits * (int) builds.size());

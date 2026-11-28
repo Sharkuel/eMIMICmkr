@@ -15,6 +15,16 @@ struct PieceDefaults
 {
     enum Type { kick, snare, tom, hiHat, ride, cymbal, perc, typeCount };
 
+    /** What a hi-hat is built into. A cymbal pad's closed hi-hat is a ride-type instrument
+        (bow, bell, edge) made from each playing area's most closed hits, for a 2- or 3-zone
+        pad played as a closed hat, e.g. a second hat pad for double bass. */
+    enum HatPad
+    {
+        hatOnly = 0,   // the Hat-type instrument, played with the pedal (as before)
+        hatAndPad,     // that, and the cymbal pad's closed hi-hat ("<name> 3-zone")
+        padOnly        // only the cymbal pad's: just the closed hits are recorded
+    };
+
     struct Settings
     {
         // Recording
@@ -25,6 +35,7 @@ struct PieceDefaults
         int hatOpenings = 0;       // hi-hat only: pedal positions recorded per playing area, 2-5; 0 = the map's own (5)
         // Mimic instrument
         double keepSeconds = 0;    // longest hit kept in the .mci; 0 = Pearl-like length (WavToMci::maxSeconds)
+        int hatPad = hatOnly;      // hi-hat only: also, or instead, a closed hi-hat for a 2- or 3-zone cymbal pad
         // Kit slot: applied when a piece goes in an empty slot or a kit is built
         float volume = 1.0f;       // the slot's iv, 1 = as recorded
         float tune = 0.5f;         // the slot's tn, 0.5 = as recorded

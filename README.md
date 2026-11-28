@@ -210,7 +210,12 @@ first 32768 values), so the memory a kit needs stays about the same. Not tried y
    Hi-hat page also sets **pedal openings**: how many CC4 positions each hat area (bow, edge, bell) is recorded at,
    2 to 5 (default 5). The table's hat rows change to match (with 3: CLOSED 127, OPEN1 64, OPEN2 0), and the
    converter shares them out over the Mimic's five steps (closed, closed, half, open, open) instead of repeating the
-   most open. Hats whose openings are notes of their own (ML Drums) keep their rows.
+   most open. Hats whose openings are notes of their own (ML Drums) keep their rows. Its **Build as** choice can
+   also, or instead, make a closed hi-hat for a 2- or 3-zone cymbal pad (a second hat pad for double bass, say):
+   a ride-type instrument from each area's closed hits, bow on the bow, edge on the edge and the hat's bell on the
+   bell (its edge when no bell was recorded). Built with the hi-hat it is named "<hi-hat> 3-zone"; built alone it
+   keeps the hi-hat's name, and only the closed rows are recorded (openings, pedal and foot splash are skipped).
+   Build Mimic kit puts it in a Ride slot, or the first free Aux or Xtra slot.
    **Files and folders** sets where Convert puts a recorded kit's Mimic files (the kit's folder,
    `<Save to>/<kit>/Mimic`, by default; or one Mimic folder, `<Save to>/Mimic/<kit>`; or every kit together in
    `<Save to>/Mimic`), how instrument names are written on the Mimic and in the .mci file names (as typed, UPPER,

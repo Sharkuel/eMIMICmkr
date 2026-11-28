@@ -6,7 +6,7 @@ bool PieceDefaults::Settings::operator== (const Settings& o) const
 {
     using juce::exactlyEqual;
     return hits == o.hits && hatOpenings == o.hatOpenings && softest == o.softest && hardest == o.hardest && exactlyEqual (recordSeconds, o.recordSeconds)
-           && exactlyEqual (keepSeconds, o.keepSeconds) && exactlyEqual (volume, o.volume) && exactlyEqual (tune, o.tune)
+           && exactlyEqual (keepSeconds, o.keepSeconds) && hatPad == o.hatPad && exactlyEqual (volume, o.volume) && exactlyEqual (tune, o.tune)
            && exactlyEqual (pan, o.pan);
 }
 
@@ -102,6 +102,7 @@ juce::ValueTree PieceDefaults::toValueTree() const
         if (s.hardest != neutral.hardest)           v.setProperty ("hardest", s.hardest, nullptr);
         if (! juce::exactlyEqual (s.recordSeconds, neutral.recordSeconds)) v.setProperty ("recordSeconds", s.recordSeconds, nullptr);
         if (! juce::exactlyEqual (s.keepSeconds, neutral.keepSeconds))   v.setProperty ("keepSeconds", s.keepSeconds, nullptr);
+        if (s.hatPad != neutral.hatPad)             v.setProperty ("hatPad", s.hatPad, nullptr);
         if (! juce::exactlyEqual (s.volume, neutral.volume))             v.setProperty ("volume", s.volume, nullptr);
         if (! juce::exactlyEqual (s.tune, neutral.tune))                 v.setProperty ("tune", s.tune, nullptr);
         if (! juce::exactlyEqual (s.pan, neutral.pan))                   v.setProperty ("pan", s.pan, nullptr);
@@ -128,6 +129,7 @@ PieceDefaults PieceDefaults::fromValueTree (const juce::ValueTree& tree)
                 s.hardest = juce::jlimit (1, 127, (int) v.getProperty ("hardest", n.hardest));
                 s.recordSeconds = juce::jlimit (0.0, 60.0, (double) v.getProperty ("recordSeconds", n.recordSeconds));
                 s.keepSeconds = juce::jlimit (0.0, 60.0, (double) v.getProperty ("keepSeconds", n.keepSeconds));
+                s.hatPad = juce::jlimit ((int) hatOnly, (int) padOnly, (int) v.getProperty ("hatPad", n.hatPad));
                 s.volume = juce::jlimit (0.0f, 4.0f, (float) (double) v.getProperty ("volume", n.volume));
                 s.tune = juce::jlimit (0.0f, 1.0f, (float) (double) v.getProperty ("tune", n.tune));
                 s.pan = juce::jlimit (0.0f, 1.0f, (float) (double) v.getProperty ("pan", n.pan));

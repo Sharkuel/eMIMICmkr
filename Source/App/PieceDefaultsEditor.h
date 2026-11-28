@@ -38,9 +38,10 @@ private:
     juce::Label hitsLabel { {}, "Most hits per zone" }, softestLabel { {}, "Softest velocity" },
         hardestLabel { {}, "Hardest velocity" }, recordLabel { {}, "Longest recording" },
         openingsLabel { {}, "Pedal openings" },
-        keepLabel { {}, "Longest hit kept" }, volumeLabel { {}, "Volume" }, tuneLabel { {}, "Tune" },
+        keepLabel { {}, "Longest hit kept" }, hatPadLabel { {}, "Build as" }, volumeLabel { {}, "Volume" }, tuneLabel { {}, "Tune" },
         panLabel { {}, "Pan" };
     juce::Slider hits, softest, hardest, recordSeconds, openings, keepSeconds, volume, tune, pan;
+    juce::ComboBox hatPad;
     juce::TextButton resetButton { "Reset this piece" }, resetAllButton { "Reset all" };
     juce::Label note;
 

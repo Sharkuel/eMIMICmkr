@@ -392,9 +392,11 @@ void checkPieceDefaults()
     d[PieceDefaults::snare].volume = 0.8f;
     d[PieceDefaults::ride].keepSeconds = 12.5;
     d[PieceDefaults::tom].pan = 0.25f;
+    d[PieceDefaults::hiHat].hatPad = PieceDefaults::hatAndPad;
     const auto back = PieceDefaults::fromXmlString (d.toXmlString());
     check (! back.isNeutral() && back[PieceDefaults::snare] == d[PieceDefaults::snare] && back[PieceDefaults::ride] == d[PieceDefaults::ride]
-           && back[PieceDefaults::tom] == d[PieceDefaults::tom] && back[PieceDefaults::kick].isNeutral(), "defaults round trip");
+           && back[PieceDefaults::tom] == d[PieceDefaults::tom] && back[PieceDefaults::hiHat].hatPad == PieceDefaults::hatAndPad
+           && back[PieceDefaults::kick].isNeutral(), "defaults round trip");
     check (PieceDefaults::fromXmlString ("not xml").isNeutral(), "unreadable defaults are neutral");
 
     // Kits: a snare and a tom take their slot settings; the kick, left neutral, keeps the template's.
