@@ -360,7 +360,7 @@ double WavToMci::opennessRank (const juce::String& level)
     return 1000.0;
 }
 
-juce::StringArray WavToMci::pickOpenness (juce::StringArray levels, int steps)
+juce::StringArray WavToMci::pickOpenness (juce::StringArray levels, int steps, bool spread)
 {
     // Five levels from closed to open. TIGHT stands in only when there is no CLOSED.
     std::vector<juce::String> sorted (levels.begin(), levels.end());
@@ -376,7 +376,7 @@ juce::StringArray WavToMci::pickOpenness (juce::StringArray levels, int steps)
         return out;
     for (int i = 0; i < steps; ++i)
     {
-        if (n >= steps)
+        if (n >= steps || spread)
             out.add (sorted[(size_t) roundHalfEven ((double) (i * (n - 1)) / (double) (steps - 1))]);
         else
             out.add (sorted[(size_t) std::min (i, n - 1)]);   // repeat the most open
@@ -894,7 +894,8 @@ void WavToMci::fitLength (mci::Samples& x, int maxFrames, int fadeFrames, int ch
 mci::MciFile WavToMci::build (const Piece& piece, const Input& src, const juce::String& name, bool choke, bool hatAsRide,
                               const std::function<void (const juce::String&)>& log,
                               const std::function<void()>& onWavRead, bool fullLength,
-                              int cellsPercent, bool stockLimits, bool mixMics, double longestSeconds)
+                              int cellsPercent, bool stockLimits, bool mixMics, double longestSeconds,
+                              bool spreadOpenness)
 {
     // Recorded with separate mics (five-channel WAVs): kept apart unless mixMics.
     bool mics = false;
@@ -1050,7 +1051,7 @@ mci::MciFile WavToMci::build (const Piece& piece, const Input& src, const juce::
 
         auto steps = [&] (const juce::String& area)
         {
-            const auto levels = pickOpenness (*levelsOf (area));
+            const auto levels = pickOpenness (*levelsOf (area), mci::hatOpennessSteps, spreadOpenness);
             log ("  " + name + ": " + area + " closed->open uses " + levels.joinIntoString (", ").toUpperCase());
             std::vector<mci::Layers> out;
             for (const auto& l : levels)
@@ -1362,7 +1363,7 @@ WavToMci::Report WavToMci::run (const juce::Array<juce::File>& inputs, const juc
                 const auto longest = options.pieces[PieceDefaults::ofFamily (piece.family, piece.find ("bell") != nullptr)]
                                          .keepSeconds;
                 auto f = build (piece, src, title, options.choke, asRide, log, onWavRead, options.fullLength, options.cellsPercent,
-                                options.stockLimits, options.mixMics, longest);
+                                options.stockLimits, options.mixMics, longest, options.spreadOpenness);
                 if (info.library.isNotEmpty())
                     f.set ("INST0libnam", mci::Value::ofString (info.library));
                 if (info.image.getSize() > 0)

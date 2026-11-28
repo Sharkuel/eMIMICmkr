@@ -1144,6 +1144,8 @@ void MainComponent::useMap (emk::KitMap map)
     if (map.kitName.isEmpty())
         map.kitName = kitMap.kitName;
     kitMap = std::move (map);
+    if (const int openings = pieceSettings[emk::PieceDefaults::hiHat].hatOpenings; openings > 0)
+        kitMap.setHatOpenings (openings);   // Settings > Kit pieces > Hi-hat
     kitName.setText (kitMap.kitName, juce::dontSendNotification);
     table.updateContent();
     table.repaint();
@@ -1528,7 +1530,12 @@ void MainComponent::showSettings()
         settingsWindow = std::make_unique<SettingsWindow> (*settings,
             [this]
             {
+                const int openingsBefore = pieceSettings[emk::PieceDefaults::hiHat].hatOpenings;
                 pieceSettings = PieceDefaultsEditor::load (*settings);
+                // The hi-hat's openings show as rows: set back to five when the setting goes back to default.
+                const int openings = pieceSettings[emk::PieceDefaults::hiHat].hatOpenings;
+                if (openings != openingsBefore && kitMap.setHatOpenings (openings > 0 ? openings : 5) > 0)
+                    saveMap();
                 table.updateContent();
                 table.repaint();
             },
@@ -1782,6 +1789,7 @@ juce::String MainComponent::buildMimicFiles (const juce::Array<juce::File>& inpu
     options.mixMics = settings->getBoolValue ("mixMics", false);
     options.pieces = pieceDefaults();
     options.names = FileSettings::names (*settings);
+    options.spreadOpenness = pieceDefaults()[emk::PieceDefaults::hiHat].hatOpenings > 0;
     w.setProgress (0.0);
     w.setStatusMessage ("Building Mimic instruments");
     outDir.createDirectory();

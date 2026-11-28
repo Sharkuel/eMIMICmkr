@@ -241,6 +241,43 @@ bool resumeKeepsWhatWasRecorded (const juce::File& root)
     return ok;
 }
 
+/** Settings > Kit pieces > Hi-hat openings: each pedal area recorded at fewer positions, and back. */
+bool hatOpeningsChange()
+{
+    const auto original = emk::KitMap::rolandEDrum();
+    auto map = original;
+    auto hatRows = [] (const emk::KitMap& m, const juce::String& area)
+    {
+        juce::StringArray out;
+        for (const auto& z : m.zones)
+            if (z.label.startsWith (area))
+                out.add (z.label.fromLastOccurrenceOf (" ", false, false) + "@" + juce::String (z.cc4) + "#" + juce::String (z.note));
+        return out;
+    };
+    juce::String bowNote;
+    for (const auto& z : original.zones)
+        if (z.label == "HATS BOW CLOSED")
+            bowNote = juce::String (z.note);
+    const int changed = map.setHatOpenings (3);
+    const bool three = hatRows (map, "HATS BOW").joinIntoString (" ") == "CLOSED@127#" + bowNote + " OPEN1@64#" + bowNote + " OPEN2@0#" + bowNote
+                       && hatRows (map, "HATS EDGE").size() == 3 && hatRows (map, "HATS PEDAL").size() == 1
+                       && map.zones.size() == original.zones.size() - 4;
+    const bool again = map.setHatOpenings (3) == 0;
+    map.setHatOpenings (5);
+    bool back = map.zones.size() == original.zones.size();
+    for (int i = 0; back && i < map.zones.size(); ++i)
+        back = map.zones[i].label == original.zones[i].label && map.zones[i].cc4 == original.zones[i].cc4
+               && map.zones[i].note == original.zones[i].note && map.zones[i].enabled == original.zones[i].enabled;
+    // Openings that are notes of their own (ML Drums style) stay.
+    emk::KitMap notes;
+    for (int k = 0; k < 5; ++k)
+        notes.zones.add ({ "Hi-Hat", k == 0 ? juce::String ("HATS EDGE CLOSED") : "HATS EDGE OPEN" + juce::String (k), 40 + k, 127 });
+    const bool notesKept = notes.setHatOpenings (2) == 0 && notes.zones.size() == 5;
+    const bool ok = changed == 2 && three && again && back && notesKept;
+    std::printf ("hat openings %s (changed %d, three %d, back %d, notes kept %d)\n", ok ? "ok" : "WRONG", changed, three, back, notesKept);
+    return ok;
+}
+
 /** Deleting WAV hits after converting takes only what the recorder made, and where Mimic files go. */
 bool recordedWavsRemoved (const juce::File& root)
 {
@@ -1383,7 +1420,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;

@@ -104,6 +104,19 @@ PieceDefaultsEditor::PieceDefaultsEditor (juce::PropertiesFile& s)
     recordSeconds.setTooltip ("The longest each hit is recorded for. A hit stops sooner once it has rung down "
                               "to 90 dB below its peak. Double-click: up to 30 s.");
 
+    numberSlider (openings, 2, 5, 1, 5);
+    openings.textFromValueFunction = [] (double v)
+    {
+        const int n = juce::roundToInt (v);
+        return n >= 5 ? juce::String ("5 (the map's own)")
+                      : juce::String (n) + (n == 2 ? " (closed, open)" : n == 3 ? " (closed, half, open)" : "");
+    };
+    openings.valueFromTextFunction = [] (const juce::String& t) { return (double) juce::jlimit (2, 5, t.getIntValue()); };
+    openings.setTooltip ("How many pedal positions each hi-hat area (bow, edge, bell) is recorded at, from closed to "
+                         "open on CC4. Fewer take less time and disk; the Mimic's five steps are then shared out "
+                         "between them (with 3: closed, closed, half, open, open). Rows whose openings are notes of "
+                         "their own (ML Drums) aren't changed. Double-click: 5.");
+
     numberSlider (keepSeconds, 0, 60, 0.5, 0);
     keepSeconds.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue(); };
     keepSeconds.setTooltip ("How long each hit is kept in the Mimic instrument; longer hits are cut and faded "
@@ -143,12 +156,13 @@ PieceDefaultsEditor::PieceDefaultsEditor (juce::PropertiesFile& s)
     };
     pan.setTooltip ("Pans every mic of the slot. Double-click: centre.");
 
-    for (auto* sl : { &hits, &softest, &hardest, &recordSeconds, &keepSeconds, &volume, &tune, &pan })
+    for (auto* sl : { &hits, &softest, &hardest, &recordSeconds, &openings, &keepSeconds, &volume, &tune, &pan })
     {
         addAndMakeVisible (sl);
         sl->onValueChange = [this] { store(); };
     }
-    for (auto* l : { &hitsLabel, &softestLabel, &hardestLabel, &recordLabel, &keepLabel, &volumeLabel, &tuneLabel, &panLabel })
+    for (auto* l : { &hitsLabel, &softestLabel, &hardestLabel, &recordLabel, &openingsLabel, &keepLabel, &volumeLabel,
+                     &tuneLabel, &panLabel })
         addAndMakeVisible (l);
 
     resetButton.onClick = [this]
@@ -179,7 +193,7 @@ PieceDefaultsEditor::PieceDefaultsEditor (juce::PropertiesFile& s)
     addAndMakeVisible (note);
 
     select (PieceDefaults::kick);
-    setSize (760, 520);
+    setSize (760, 548);
 }
 
 void PieceDefaultsEditor::showTypeNames()
@@ -214,8 +228,11 @@ void PieceDefaultsEditor::show()
     softest.setValue (d.softest, juce::dontSendNotification);
     hardest.setValue (d.hardest, juce::dontSendNotification);
     recordSeconds.setValue (d.recordSeconds, juce::dontSendNotification);
+    openings.setValue (d.hatOpenings > 0 ? d.hatOpenings : 5, juce::dontSendNotification);
+    openings.setVisible (selected == PieceDefaults::hiHat);
+    openingsLabel.setVisible (selected == PieceDefaults::hiHat);
     keepSeconds.setValue (d.keepSeconds, juce::dontSendNotification);
-    for (auto* sl : { &hits, &softest, &hardest, &recordSeconds, &keepSeconds, &volume, &tune, &pan })
+    for (auto* sl : { &hits, &softest, &hardest, &recordSeconds, &openings, &keepSeconds, &volume, &tune, &pan })
         sl->updateText();   // a value that didn't change keeps its old text otherwise
     volume.setValue (d.volume, juce::dontSendNotification);
     tune.setValue (d.tune, juce::dontSendNotification);
@@ -243,6 +260,11 @@ void PieceDefaultsEditor::store()
         hardest.setValue (d.hardest, juce::dontSendNotification);
     }
     d.recordSeconds = recordSeconds.getValue();
+    if (selected == PieceDefaults::hiHat)
+    {
+        const int n = juce::roundToInt (openings.getValue());
+        d.hatOpenings = n >= 5 ? 0 : n;
+    }
     d.keepSeconds = keepSeconds.getValue();
     // Near the neutral value counts as it, so a fader dragged back leaves the kit alone.
     d.volume = std::abs (volume.getValue() - 1.0) < 0.0015 ? 1.0f : (float) volume.getValue();
@@ -293,7 +315,7 @@ void PieceDefaultsEditor::resized()
         area.removeFromTop (6);
     };
     rows (recordGroup, { { &hitsLabel, &hits }, { &softestLabel, &softest }, { &hardestLabel, &hardest },
-                         { &recordLabel, &recordSeconds } });
+                         { &recordLabel, &recordSeconds }, { &openingsLabel, &openings } });
     rows (instrumentGroup, { { &keepLabel, &keepSeconds } });
     rows (kitGroup, { { &volumeLabel, &volume }, { &tuneLabel, &tune }, { &panLabel, &pan } });
     note.setBounds (area);

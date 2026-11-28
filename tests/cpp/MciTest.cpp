@@ -100,6 +100,9 @@ void checkBuilders()
            "pickOpenness spreads closed to open");
     check (WavToMci::pickOpenness ({ "closed", "open1" }) == juce::StringArray { "closed", "open1", "open1", "open1", "open1" },
            "pickOpenness repeats the most open");
+    check (WavToMci::pickOpenness ({ "closed", "open1", "open2" }, 5, true) == juce::StringArray { "closed", "closed", "open1", "open2", "open2" }
+           && WavToMci::pickOpenness ({ "closed", "open1" }, 5, true) == juce::StringArray { "closed", "closed", "closed", "open1", "open1" },
+           "pickOpenness spreads fewer openings over the five steps");
     check (WavToMci::classify ("RIDE1 BELL") == std::pair<juce::String, juce::String> ("cymbal", "bell"), "classify ride bell");
     check (WavToMci::classify ("HATS BOW OPEN3") == std::pair<juce::String, juce::String> ("hat", "bow:open3"), "classify hat");
     check (WavToMci::classify ("HATS FOOT SPLASH").second == "footsplash", "classify foot splash");

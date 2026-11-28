@@ -30,6 +30,8 @@ public:
         bool mixMics = false;     // mix hits recorded with separate mics into one, as a plain recording
         PieceDefaults pieces;     // per kind of piece: keepSeconds in place of maxSeconds (unless fullLength)
         NameStyle names;          // how instrument names (inside and the file's) are written
+        bool spreadOpenness = false;   // a hi-hat with fewer than 5 openings spreads them over the Mimic's 5 steps
+                                       // (closed, closed, half, open, open) instead of repeating the most open
     };
 
     struct Report
@@ -143,7 +145,7 @@ public:
     /** "bow:open3", "pedal", "footsplash", or empty when the label is not a hi-hat's. */
     static juce::String classifyHat (const juce::String& zoneLabel);
     static double opennessRank (const juce::String& level);
-    static juce::StringArray pickOpenness (juce::StringArray levels, int steps = 5);
+    static juce::StringArray pickOpenness (juce::StringArray levels, int steps = 5, bool spread = false);
 
     /** Adds the input's own skipped() entries to skipped first. */
     static std::vector<Piece> scan (const Input&, juce::StringArray& skipped);
@@ -192,6 +194,6 @@ public:
                                const std::function<void (const juce::String&)>& log,
                                const std::function<void()>& onWavRead = {}, bool fullLength = false,
                                int cellsPercent = 100, bool stockLimits = false, bool mixMics = false,
-                               double longestSeconds = 0);   // > 0: every hit cut to this, in place of maxSeconds
+                               double longestSeconds = 0, bool spreadOpenness = false);   // > 0: every hit cut to this, in place of maxSeconds
 };
 } // namespace emk

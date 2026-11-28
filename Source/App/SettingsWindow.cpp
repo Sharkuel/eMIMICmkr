@@ -15,10 +15,10 @@ SettingsWindow::SettingsWindow (juce::PropertiesFile& settings, std::function<vo
     pieces->onChange = std::move (onPiecesChange);
     tabs->addTab ("Kit pieces", background, pieces, true);
     tabs->addTab ("Files and folders", background, new FileSettingsEditor (settings), true);
-    tabs->setSize (760, 552);
+    tabs->setSize (760, 580);
     setContentOwned (tabs, true);
     setResizable (true, false);
-    setResizeLimits (680, 552, 2000, 1400);
+    setResizeLimits (680, 580, 2000, 1400);
     centreWithSize (getWidth(), getHeight());
     setVisible (true);
 }

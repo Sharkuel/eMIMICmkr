@@ -127,7 +127,7 @@ FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
     maxLength.onValueChange = [this] { store(); };
     deleteWavs.onClick = [this] { store(); };
     showExamples();
-    setSize (760, 520);
+    setSize (760, 548);
 }
 
 void FileSettingsEditor::store()
