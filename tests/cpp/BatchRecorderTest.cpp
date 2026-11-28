@@ -2,6 +2,7 @@
 // without a commercial plugin. Usage: eMIMICmkr_tests OUTPUT_FOLDER
 // tests/test_batch_recording.py then converts the result with wav2mci.
 #include "../../Source/Core/BatchRecorder.h"
+#include "../../Source/App/FileSettings.h"
 #include "../../Source/Core/RecordQueue.h"
 #include "../../Source/App/LiveHost.h"
 #include "../../Source/Core/SoundPrint.h"
@@ -237,6 +238,36 @@ bool resumeKeepsWhatWasRecorded (const juce::File& root)
                     && snareFolder.getChildFile (emk::BatchRecorder::zoneInfoFile).existsAsFile();
     std::printf ("resume %s (kept %d, to record %d, zones changed %d, untouched %s, wavs left %d)\n", ok ? "ok" : "WRONG",
                  plan.kept, plan.toRecord, plan.zonesChanged, kept ? "yes" : "no", left);
+    return ok;
+}
+
+/** Deleting WAV hits after converting takes only what the recorder made, and where Mimic files go. */
+bool recordedWavsRemoved (const juce::File& root)
+{
+    FakeDrums plugin;
+    emk::KitMap map;
+    map.kitName = "Cleanup Kit";
+    map.zones.add ({ "Snare", "SNARE1 CENTER", 38 });
+    map.zones.add ({ "Kick", "KICK1", 36 });
+    emk::BatchRecorder::Settings settings;
+    settings.hitsPerZone = 3;
+    settings.fitMimicLimits = false;
+    settings.render.maxSeconds = 0.5;
+    emk::BatchRecorder::record (plugin, map, settings, root, [] (const auto&) { return true; });
+    const auto kitFolder = root.getChildFile ("Cleanup Kit");
+    const auto mimic = FileSettings::mimicFolder (FileSettings::Layout::inKitFolder, root, map.kitName);
+    mimic.getChildFile ("Cleanup Kit Snare.mci").create();
+    const auto ownWav = kitFolder.getChildFile ("my own hits").getChildFile ("keep me.wav");   // no recording.txt
+    ownWav.create();
+    const auto snareInfo = emk::BatchRecorder::fileFor (root, map.kitName, map.zones[0], 1, 1).getParentDirectory()
+                               .getParentDirectory().getChildFile (emk::WavToMci::infoFile);
+    const int removed = FileSettings::removeRecordedWavs (kitFolder, mimic);
+    const bool ok = removed == 6 && ownWav.existsAsFile() && mimic.getChildFile ("Cleanup Kit Snare.mci").existsAsFile()
+                    && snareInfo.existsAsFile()
+                    && kitFolder.findChildFiles (juce::File::findFiles, true, emk::BatchRecorder::zoneInfoFile).isEmpty()
+                    && FileSettings::mimicFolder (FileSettings::Layout::perKit, root, "A/B") == root.getChildFile ("Mimic").getChildFile ("AB")
+                    && FileSettings::mimicFolder (FileSettings::Layout::together, root, "x") == root.getChildFile ("Mimic");
+    std::printf ("remove recorded wavs %s (removed %d)\n", ok ? "ok" : "WRONG", removed);
     return ok;
 }
 
@@ -1352,7 +1383,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;

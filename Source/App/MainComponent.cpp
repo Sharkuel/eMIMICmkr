@@ -186,7 +186,7 @@ MainComponent::MainComponent()
     settingsOptions.filenameSuffix = ".settings";
     settingsOptions.osxLibrarySubFolder = "Application Support";
     settings = std::make_unique<juce::PropertiesFile> (settingsOptions);
-    pieces = PieceDefaultsEditor::load (*settings);
+    pieceSettings = PieceDefaultsEditor::load (*settings);
     if (auto xml = settings->getXmlValue ("knownPlugins"))
         knownPlugins.recreateFromXml (*xml);
     // A plugin that crashed the last scan is named in this file; it goes on the skip list.
@@ -207,11 +207,11 @@ MainComponent::MainComponent()
     addAndMakeVisible (lighter);
     addAndMakeVisible (micsButton);
     micsButton.onClick = [this] { chooseMics(); };
-    addAndMakeVisible (pieceDefaultsButton);
-    pieceDefaultsButton.onClick = [this] { showPieceDefaults(); };
-    pieceDefaultsButton.setTooltip ("Sets defaults for each kind of piece (kick, snare, toms, hi-hat, ride, crashes, "
-                                    "percussion): hits, velocities and length to record, how long hits are kept in "
-                                    "the Mimic instrument, and the kit slot's volume, tune and pan.");
+    addAndMakeVisible (settingsButton);
+    settingsButton.onClick = [this] { showSettings(); };
+    settingsButton.setTooltip ("Kit pieces: defaults for each kind of piece (hits, velocities and length to record, "
+                               "how long hits are kept, the kit slot's volume, tune and pan). Files and folders: where "
+                               "Mimic files go, how instruments are named, and deleting WAV hits after converting.");
     showMics();
     lighter.setToggleState (settings->getBoolValue ("stockLimits", false), juce::dontSendNotification);
     lighter.onClick = [this]
@@ -506,7 +506,7 @@ void MainComponent::resized()
     row = inside.removeFromTop (buttonH).reduced (0, 1);
     micsButton.setBounds (row.removeFromLeft (188));
     row.removeFromLeft (6);
-    pieceDefaultsButton.setBounds (row.removeFromLeft (juce::jmin (row.getWidth(), 130)));
+    settingsButton.setBounds (row.removeFromLeft (juce::jmin (row.getWidth(), 130)));
     row = inside.removeFromTop (buttonH).reduced (0, 1);
     saveToLabel.setBounds (row.removeFromLeft (60));
     saveToButton.setBounds (row.removeFromRight (80));
@@ -613,11 +613,13 @@ void MainComponent::setUpHelp()
          "and toms with close + room mics, crashes with overheads + room, rides, hi-hats and percussion with all "
          "three. The Mimic's kit mixer then sets each mic's level. The files are 3 to 5 times bigger; the memory "
          "the Mimic preloads for them stays about the same.");
-    add (pieceDefaultsButton, "Piece defaults...",
-         "Opens the defaults for each kind of piece (kick, snare, toms, hi-hat, ride, crashes, percussion): the most "
+    add (settingsButton, "Settings...",
+         "Kit pieces: defaults for each kind of piece (kick, snare, toms, hi-hat, ride, crashes, percussion): the most "
          "hits per zone, softest and hardest velocity and longest recording used when its rows are recorded, how "
          "long its hits are kept when built into Mimic instruments, and the volume, tune and pan its slot gets "
-         "when Build Mimic kit or the Kit editor puts it in a kit. Anything left at its default changes nothing.");
+         "when Build Mimic kit or the Kit editor puts it in a kit. Files and folders: where a recorded kit's Mimic "
+         "files go, how instrument names are written (case, library name, shortening), and whether its WAV hits "
+         "are deleted once converted. Anything left at its default changes nothing.");
     add (saveToPath, "Save to", "Where recordings go: <this folder>/<kit name>, with the Mimic files in it.");
     add (saveToButton, "Change...", "Picks the folder recordings and Mimic files are saved to.");
     add (auditionButton, "Listen to zone", "Plays the selected row's note through the plugin, at full strength.");
@@ -1501,22 +1503,37 @@ int MainComponent::maxHitsFor (int row) const
         return maxHits();
     emk::BatchRecorder::Settings s;
     s.hitsPerZone = maxHits();
-    s.pieces = pieces;
+    s.pieces = pieceSettings;
     return juce::jlimit (1, 999, s.hitsFor (kitMap.zones.getReference (row)));
 }
 
-void MainComponent::showPieceDefaults()
+juce::File MainComponent::mimicFolderFor (const juce::File& saveTo, const juce::String& kit) const
 {
-    if (pieceDefaultsWindow == nullptr)
-        pieceDefaultsWindow = std::make_unique<PieceDefaultsWindow> (*settings,
+    return FileSettings::mimicFolder (FileSettings::layout (*settings), saveTo, kit);
+}
+
+juce::String MainComponent::afterConverting (const juce::File& kitFolder, const juce::File& outDir, bool allBuilt)
+{
+    if (! FileSettings::deleteWavs (*settings))
+        return {};
+    if (! allBuilt)
+        return "\nThe WAV hits were kept, since not every piece built.";
+    const int n = FileSettings::removeRecordedWavs (kitFolder, outDir);
+    return n > 0 ? "\nDeleted the " + juce::String (n) + " WAV hits (Settings > Files and folders)." : juce::String();
+}
+
+void MainComponent::showSettings()
+{
+    if (settingsWindow == nullptr)
+        settingsWindow = std::make_unique<SettingsWindow> (*settings,
             [this]
             {
-                pieces = PieceDefaultsEditor::load (*settings);
+                pieceSettings = PieceDefaultsEditor::load (*settings);
                 table.updateContent();
                 table.repaint();
             },
-            [this] { pieceDefaultsWindow.reset(); });
-    pieceDefaultsWindow->toFront (true);
+            [this] { settingsWindow.reset(); });
+    settingsWindow->toFront (true);
 }
 
 void MainComponent::showQueue()
@@ -1645,13 +1662,16 @@ void MainComponent::runQueue()
             }
             w.setStatusMessage (title + ": making the Mimic files");
             const auto kitFolder = root.getChildFile (emk::BatchRecorder::safeName (e.kitName));
-            lines.add (e.kitName + ": " + report + " " + buildMimicFiles ({ kitFolder }, kitFolder.getChildFile ("Mimic"), light, w, {}));
+            const auto outDir = mimicFolderFor (root, e.kitName);
+            bool allBuilt = false;
+            auto built = buildMimicFiles ({ kitFolder }, outDir, light, w, {}, &allBuilt);
+            lines.add (e.kitName + ": " + report + " " + built + afterConverting (kitFolder, outDir, allBuilt));
             emk::RecordQueue::remove (e);
             ++done;
         }
         load (before);   // the plugin's kit as it was before the queue
         const auto summary = juce::String (done) + " of " + juce::String (n) + " queued kits recorded, each with its "
-                             "Mimic files in its Mimic folder.\n" + lines.joinIntoString ("\n");
+                             "Mimic files in its Mimic folder (Settings > Files and folders).\n" + lines.joinIntoString ("\n");
         emk::RecordQueue::folderIn (root).getChildFile ("last run.txt").replaceWithText (summary);
         return summary;
     },
@@ -1681,7 +1701,7 @@ void MainComponent::startRecording (const emk::KitMap& map, const emk::BatchReco
             return;
         // Offer the Mimic instruments now, next to the recordings; they can always be made later
         // with "Convert WAV folder...".
-        const auto mimic = kitFolder.getChildFile ("Mimic");
+        const auto mimic = mimicFolderFor (outputFolder(), kitName);
         // With a Mimic running Mimic OS 2 connected (its ~/Mimic drive), the instruments can go
         // straight onto it.
         const auto drive = mimicDrive();
@@ -1705,7 +1725,9 @@ void MainComponent::startRecording (const emk::KitMap& map, const emk::BatchReco
             {
                 runJob ("Converting " + kitName, [this, kitFolder, outDir, sendTo, light = lighter.getToggleState()] (juce::ThreadWithProgressWindow& w)
                 {
-                    return buildMimicFiles ({ kitFolder }, outDir, light, w, sendTo);
+                    bool allBuilt = false;
+                    auto text = buildMimicFiles ({ kitFolder }, outDir, light, w, sendTo, &allBuilt);
+                    return text + afterConverting (kitFolder, outDir, allBuilt);
                 },
                 [this, report, outDir, sendTo] (const juce::String& built)
                 {
@@ -1753,12 +1775,13 @@ void MainComponent::rememberMimicDrive (const juce::File& drive)
 }
 
 juce::String MainComponent::buildMimicFiles (const juce::Array<juce::File>& inputs, const juce::File& outDir, bool light,
-                                             juce::ThreadWithProgressWindow& w, const juce::File& sendTo)
+                                             juce::ThreadWithProgressWindow& w, const juce::File& sendTo, bool* allBuilt)
 {
     emk::WavToMci::Options options;
     options.stockLimits = light;
     options.mixMics = settings->getBoolValue ("mixMics", false);
     options.pieces = pieceDefaults();
+    options.names = FileSettings::names (*settings);
     w.setProgress (0.0);
     w.setStatusMessage ("Building Mimic instruments");
     outDir.createDirectory();
@@ -1769,6 +1792,8 @@ juce::String MainComponent::buildMimicFiles (const juce::Array<juce::File>& inpu
             w.setProgress (progress);
             return ! w.threadShouldExit();
         });
+    if (allBuilt != nullptr)
+        *allBuilt = report.foundHits && ! report.stopped && report.failed.isEmpty() && ! report.written.isEmpty();
     if (! report.foundHits)
         return "No recognisable hits found in " + inputs[0].getFullPathName() + (inputs.size() > 1 ? " and the other folders." : ".");
     juce::String text = "Built " + juce::String (report.written.size()) + " Mimic instruments in "

@@ -1,6 +1,7 @@
 #pragma once
 #include "Mci.h"
 #include "PieceDefaults.h"
+#include "NameStyle.h"
 #include <functional>
 #include <memory>
 
@@ -28,6 +29,7 @@ public:
         juce::String name;        // instrument name, used only when the input holds one piece
         bool mixMics = false;     // mix hits recorded with separate mics into one, as a plain recording
         PieceDefaults pieces;     // per kind of piece: keepSeconds in place of maxSeconds (unless fullLength)
+        NameStyle names;          // how instrument names (inside and the file's) are written
     };
 
     struct Report

@@ -298,20 +298,3 @@ void PieceDefaultsEditor::resized()
     rows (kitGroup, { { &volumeLabel, &volume }, { &tuneLabel, &tune }, { &panLabel, &pan } });
     note.setBounds (area);
 }
-
-PieceDefaultsWindow::PieceDefaultsWindow (juce::PropertiesFile& settings, std::function<void()> onChange,
-                                          std::function<void()> onClosed)
-    : DocumentWindow ("Piece defaults", juce::Desktop::getInstance().getDefaultLookAndFeel()
-                                            .findColour (juce::ResizableWindow::backgroundColourId),
-                      DocumentWindow::closeButton | DocumentWindow::minimiseButton),
-      closed (std::move (onClosed))
-{
-    setUsingNativeTitleBar (true);
-    auto* page = new PieceDefaultsEditor (settings);
-    page->onChange = std::move (onChange);
-    setContentOwned (page, true);
-    setResizable (true, false);
-    setResizeLimits (680, 520, 2000, 1400);
-    centreWithSize (getWidth(), getHeight());
-    setVisible (true);
-}

@@ -460,6 +460,55 @@ void checkPieceDefaults()
     check (std::abs (normal - 2.5) < 0.01 && std::abs (cut - 1.0) < 0.01, "keepSeconds sets the longest hit kept");
 }
 
+void checkNameStyle()
+{
+    NameStyle plain;
+    check (plain.isPlain() && plain.apply ("  6.5x14 DW Snare ", "SD3") == "6.5x14 DW Snare", "plain names stay as they are");
+    NameStyle n;
+    n.letterCase = NameStyle::Case::upper;
+    n.library = NameStyle::Library::after;
+    check (n.apply ("Kick", "SD3 Drum Factory") == "KICK - SD3 DRUM FACTORY", "upper case with the library after");
+    check (n.apply ("Kick SD3 Drum Factory", "SD3 Drum Factory") == "KICK SD3 DRUM FACTORY", "a library already in the name isn't added");
+    n.letterCase = NameStyle::Case::title;
+    n.library = NameStyle::Library::before;
+    check (n.apply ("dw collector's snare", "my lib") == "My Lib - Dw Collector's Snare", "title case with the library before");
+    NameStyle s;
+    s.maxLength = 20;
+    check (s.apply ("6.5x14 DW Collector's Maple Snare", {}) == "6.5x14 DW Collector", "cut mid-word when the last break is far back");
+    check (s.apply ("Pearl Masters Maple Reserve Snare", {}) == "Pearl Masters Maple", "shortened at a word break");
+    s.library = NameStyle::Library::after;
+    check (s.apply ("Pearl Masters Maple Reserve Snare", "SD3") == "Pearl Masters - SD3", "the name gives way to the library");
+    check (s.apply ("Supercalifragilisticexpialidocious", {}) == "Supercalifragilistic", "shortened mid-word when no break is close");
+    juce::StringArray used;
+    check (NameStyle::unique ("Tom", used) == "Tom" && NameStyle::unique ("tom", used) == "tom 2"
+           && NameStyle::unique ("Tom", used) == "Tom 3", "names that meet are numbered");
+    juce::StringArray usedShort { "Abcdefghij" };
+    check (NameStyle::unique ("Abcdefghij", usedShort, 10) == "Abcdefgh 2", "a numbered name still fits");
+
+    // The converter writes styled names, inside and on the file, and numbers two that meet.
+    juce::TemporaryFile dir;
+    const auto render = dir.getFile();
+    for (const auto* piece : { "Snare Drum Number One", "Snare Drum Number Two" })
+        for (int i = 1; i <= 2; ++i)
+            writeTone (render.getChildFile (juce::String (piece)).getChildFile (juce::String (piece) + " - SNARE1 CENTER")
+                           .getChildFile (juce::String (piece) + " - SNARE1 CENTER - 00" + juce::String (i) + "v" + juce::String (130 - i * 50) + ".wav"),
+                       0.2, i / 2.0);
+    WavToMci::Options o;
+    o.names.letterCase = NameStyle::Case::upper;
+    o.names.maxLength = 16;
+    const auto report = WavToMci::run (render, render.getChildFile ("out"), o, {}, {});
+    juce::StringArray names, files;
+    for (const auto& path : report.written)
+    {
+        names.add (mci::readSettings (juce::File (path)).getString ("INST0insnam"));
+        files.add (juce::File (path).getFileNameWithoutExtension());
+    }
+    names.sort (false);
+    files.sort (false);
+    check (report.written.size() == 2 && names == juce::StringArray { "SNARE DRUM", "SNARE DRUM 2" } && files == names,
+           "styled instrument names");
+}
+
 int buildKit (const juce::StringArray& args)
 {
     try
@@ -650,6 +699,7 @@ int main (int argc, char** argv)
         checkPlayer();
         checkKits();
         checkPieceDefaults();
+        checkNameStyle();
     }
     catch (const std::exception& e)
     {

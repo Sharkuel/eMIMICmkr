@@ -35,6 +35,8 @@ target_sources(eMIMICmkr PRIVATE
     Source/App/MainComponent.cpp
     Source/App/MockupExport.cpp
     Source/App/PieceDefaultsEditor.cpp
+    Source/App/FileSettings.cpp
+    Source/App/SettingsWindow.cpp
     Source/App/PluginScanner.cpp
     Source/App/ScreenTools.cpp
     Source/Core/KitMap.cpp
@@ -48,7 +50,8 @@ target_sources(eMIMICmkr PRIVATE
     Source/Core/SoundPrint.cpp
     Source/Core/MimicImage.cpp
     Source/Core/MimicDrive.cpp
-    Source/Core/PieceDefaults.cpp)
+    Source/Core/PieceDefaults.cpp
+    Source/Core/NameStyle.cpp)
 
 target_compile_definitions(eMIMICmkr PRIVATE
     JUCE_PLUGINHOST_VST3=1
@@ -95,6 +98,8 @@ target_sources(eMIMICmkr_tests PRIVATE
     Source/Core/MimicImage.cpp
     Source/Core/MimicDrive.cpp
     Source/Core/PieceDefaults.cpp
+    Source/Core/NameStyle.cpp
+    Source/App/FileSettings.cpp
     Source/App/ScreenTools.cpp)
 target_compile_definitions(eMIMICmkr_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(eMIMICmkr_tests PRIVATE
@@ -116,7 +121,8 @@ target_sources(eMIMICmkr_mci_tests PRIVATE
     Source/Core/MciPlayer.cpp
     Source/Core/MimicKit.cpp
     Source/Core/WavToMci.cpp
-    Source/Core/PieceDefaults.cpp)
+    Source/Core/PieceDefaults.cpp
+    Source/Core/NameStyle.cpp)
 target_compile_definitions(eMIMICmkr_mci_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(eMIMICmkr_mci_tests PRIVATE
     juce::juce_audio_basics
