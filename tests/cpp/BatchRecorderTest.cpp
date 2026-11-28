@@ -278,6 +278,52 @@ bool hatOpeningsChange()
     return ok;
 }
 
+/** A hi-hat built only for a cymbal pad records just each area's closed row and converts to one
+    ride-type instrument; built for both it gives the Hat and "<name> 3-zone". */
+bool hatPadBuilds (const juce::File& root)
+{
+    FakeDrums plugin;
+    emk::KitMap map;
+    map.kitName = "Pad Kit";
+    for (const auto& z : emk::KitMap::rolandEDrum().zones)
+        if (z.piece == "Hi-Hat")
+            map.zones.add (z);
+    emk::BatchRecorder::Settings settings;
+    settings.hitsPerZone = 2;
+    settings.fitMimicLimits = false;
+    settings.render.maxSeconds = 0.3;
+    settings.pieces[emk::PieceDefaults::hiHat].hatPad = emk::PieceDefaults::padOnly;
+    emk::BatchRecorder::record (plugin, map, settings, root, [] (const auto&) { return true; });
+    const auto kitFolder = root.getChildFile (map.kitName);
+    juce::StringArray recorded;
+    for (const auto& info : kitFolder.findChildFiles (juce::File::findFiles, true, emk::BatchRecorder::zoneInfoFile))
+        recorded.add (info.getParentDirectory().getFileName());
+    recorded.sort (false);
+
+    auto build = [&] (int hatPad)
+    {
+        emk::WavToMci::Options options;
+        options.pieces[emk::PieceDefaults::hiHat].hatPad = hatPad;
+        const auto out = root.getChildFile ("Pad Mimic " + juce::String (hatPad));
+        out.deleteRecursively();
+        emk::WavToMci::run ({ kitFolder }, out, options, [] (const juce::String&) {}, [] (double) { return true; });
+        juce::StringArray types;
+        for (const auto& f : out.findChildFiles (juce::File::findFiles, true, "*.mci"))
+            types.add (f.getFileNameWithoutExtension() + "=" + emk::mci::readSettings (f).getString ("INST0instyp"));
+        types.sort (false);
+        return types;
+    };
+    const auto padOnly = build (emk::PieceDefaults::padOnly);
+    const auto both = build (emk::PieceDefaults::hatAndPad);
+    const bool ok = recorded == juce::StringArray { "HATS BOW CLOSED", "HATS EDGE CLOSED" }
+                    && padOnly == juce::StringArray { "Pad Kit Hi-Hat=Ride" }
+                    && both == juce::StringArray { "Pad Kit Hi-Hat 3-zone=Ride", "Pad Kit Hi-Hat=Hat" };
+    std::printf ("hat pad %s (recorded %s; pad only %s; both %s)\n", ok ? "ok" : "WRONG",
+                 recorded.joinIntoString (", ").toRawUTF8(), padOnly.joinIntoString (", ").toRawUTF8(),
+                 both.joinIntoString (", ").toRawUTF8());
+    return ok;
+}
+
 /** Deleting WAV hits after converting takes only what the recorder made, and where Mimic files go. */
 bool recordedWavsRemoved (const juce::File& root)
 {
@@ -1420,7 +1466,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;

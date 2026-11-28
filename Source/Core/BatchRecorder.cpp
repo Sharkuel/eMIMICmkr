@@ -128,12 +128,50 @@ struct ZoneJob
     juce::String info;
 };
 
+/** The hi-hat area ("bow", "edge"...) and level of a row, e.g. { "bow", "open2" }; the area
+    is "pedal" or "footsplash" for those, and empty when the row isn't a hi-hat's. */
+std::pair<juce::String, juce::String> hatAreaOf (const KitZone& zone)
+{
+    try
+    {
+        const auto hat = WavToMci::classifyHat (zone.label);
+        return { hat.upToFirstOccurrenceOf (":", false, false), hat.fromFirstOccurrenceOf (":", false, false) };
+    }
+    catch (const std::exception&)
+    {
+        return {};
+    }
+}
+
+/** Whether a ticked row is recorded. With the hi-hat built only for a cymbal pad, just each
+    hi-hat area's most closed row is: the one the converter would pick as closed. */
+bool records (const KitMap& map, int index, const BatchRecorder::Settings& settings)
+{
+    const auto& zone = map.zones.getReference (index);
+    if (! zone.enabled)
+        return false;
+    if (PieceDefaults::ofLabel (zone.label) != PieceDefaults::hiHat
+        || settings.pieces[PieceDefaults::hiHat].hatPad != PieceDefaults::padOnly)
+        return true;
+    const auto [area, level] = hatAreaOf (zone);
+    if (area.isEmpty())
+        return true;
+    if (level.isEmpty())
+        return false;   // the pedal and the foot splash
+    juce::StringArray levels;
+    for (const auto& z : map.zones)
+        if (z.enabled && z.piece == zone.piece)
+            if (const auto other = hatAreaOf (z); other.first == area && other.second.isNotEmpty())
+                levels.add (other.second);
+    return WavToMci::pickOpenness (levels)[0] == level;
+}
+
 std::vector<ZoneJob> jobsFor (const KitMap& map, const BatchRecorder::Settings& settings, const juce::File& root,
                               const juce::String& pluginName)
 {
     std::vector<ZoneJob> jobs;
     for (int i = 0; i < map.zones.size(); ++i)
-        if (map.zones[i].enabled)
+        if (records (map, i, settings))
         {
             ZoneJob j;
             j.zone = map.zones[i];

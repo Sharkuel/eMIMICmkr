@@ -123,6 +123,18 @@ PieceDefaultsEditor::PieceDefaultsEditor (juce::PropertiesFile& s)
                             "out (cymbals over the second half). Pearl-like keeps them close to Pearl's own "
                             "sounds. Double-click: Pearl-like.");
 
+    hatPad.addItem ("A hi-hat, for the hi-hat pad and its pedal", 1 + PieceDefaults::hatOnly);
+    hatPad.addItem ("That, and a closed hi-hat for a cymbal pad", 1 + PieceDefaults::hatAndPad);
+    hatPad.addItem ("Only a closed hi-hat for a cymbal pad", 1 + PieceDefaults::padOnly);
+    hatPad.setTooltip ("A closed hi-hat for a 2- or 3-zone cymbal pad, e.g. a second hat pad for double bass: a "
+                       "ride-type instrument made from the closed hits, bow on the bow, edge on the edge, and the "
+                       "hat's bell on the bell (its edge when no bell was recorded). With both, it is named "
+                       "\"<hi-hat> 3-zone\". With Only, just the closed hits are recorded: the openings, pedal "
+                       "and foot splash rows are skipped.");
+    hatPad.onChange = [this] { store(); };
+    addAndMakeVisible (hatPad);
+    addAndMakeVisible (hatPadLabel);
+
     numberSlider (volume, 0, 3, 0.001, 1);
     volume.setSkewFactorFromMidPoint (1.0);
     volume.textFromValueFunction = [] (double v) { return decibels (v); };
@@ -232,6 +244,9 @@ void PieceDefaultsEditor::show()
     openings.setVisible (selected == PieceDefaults::hiHat);
     openingsLabel.setVisible (selected == PieceDefaults::hiHat);
     keepSeconds.setValue (d.keepSeconds, juce::dontSendNotification);
+    hatPad.setSelectedId (1 + d.hatPad, juce::dontSendNotification);
+    hatPad.setVisible (hat);
+    hatPadLabel.setVisible (hat);
     for (auto* sl : { &hits, &softest, &hardest, &recordSeconds, &openings, &keepSeconds, &volume, &tune, &pan })
         sl->updateText();   // a value that didn't change keeps its old text otherwise
     volume.setValue (d.volume, juce::dontSendNotification);
@@ -264,6 +279,7 @@ void PieceDefaultsEditor::store()
     {
         const int n = juce::roundToInt (openings.getValue());
         d.hatOpenings = n >= 5 ? 0 : n;
+        d.hatPad = juce::jmax (1, hatPad.getSelectedId()) - 1;
     }
     d.keepSeconds = keepSeconds.getValue();
     // Near the neutral value counts as it, so a fader dragged back leaves the kit alone.
@@ -301,22 +317,22 @@ void PieceDefaultsEditor::resized()
     title.setBounds (area.removeFromTop (30));
     area.removeFromTop (4);
 
-    auto rows = [&] (juce::GroupComponent& group, std::initializer_list<std::pair<juce::Label*, juce::Slider*>> list)
+    auto rows = [&] (juce::GroupComponent& group, std::initializer_list<std::pair<juce::Label*, juce::Component*>> list)
     {
         auto frame = area.removeFromTop (frameTop + (int) list.size() * rowH + 8);
         group.setBounds (frame);
         auto in = frame.withTrimmedTop (frameTop).reduced (frameSide, 0);
-        for (const auto& [label, slider] : list)
+        for (const auto& [label, control] : list)
         {
             auto row = in.removeFromTop (rowH).reduced (0, 2);
             label->setBounds (row.removeFromLeft (130));
-            slider->setBounds (row);
+            control->setBounds (row);
         }
         area.removeFromTop (6);
     };
     rows (recordGroup, { { &hitsLabel, &hits }, { &softestLabel, &softest }, { &hardestLabel, &hardest },
                          { &recordLabel, &recordSeconds }, { &openingsLabel, &openings } });
-    rows (instrumentGroup, { { &keepLabel, &keepSeconds } });
+    rows (instrumentGroup, { { &keepLabel, &keepSeconds }, { &hatPadLabel, &hatPad } });
     rows (kitGroup, { { &volumeLabel, &volume }, { &tuneLabel, &tune }, { &panLabel, &pan } });
     note.setBounds (area);
 }
