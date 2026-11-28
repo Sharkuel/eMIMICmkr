@@ -210,6 +210,13 @@ Samples quantize (const std::vector<double>& samples);
     strictly rising, within 1..127. */
 std::vector<int> velocityThresholds (const std::vector<double>& loudness);
 
+/** Writes the sample pool (INST0pool0... keys, heads and data) from samples already laid out
+    for the file (all channels interleaved, channels[i] of them), each with its round-robin
+    position (heads go first round robins first), loudness envelope and svol. */
+void writePool (MciFile&, const std::vector<Samples>& stored, const std::vector<int>& roundRobin,
+                const std::vector<std::vector<int>>& envelopes, const std::vector<float>& sampleVolumes,
+                const std::vector<int>& channels);
+
 MciFile buildInstrument (const juce::String& name, const juce::String& instrumentType,
                          const std::vector<Articulation>& articulations, const juce::MemoryBlock& image,
                          const juce::String& library = {}, const juce::String& mic = {},

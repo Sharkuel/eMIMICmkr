@@ -292,6 +292,17 @@ on or off, set its volume and tune, and each mic's level, pan and mute; **Centre
 every mic in the kit. Double-click a fader to reset it. **Save** writes over the kit, or saves a
 new one beside it when you changed its name; **Save as...** asks for a folder.
 
+**Cell editor** (under Listen to zone) opens a Mimic instrument (`.mci`) cell by cell, as Pearl's
+Instrument Editor shows it: each zone (with the pad zone that plays it), its velocity layers, and
+their round robins. Click a cell to hear it. Open a second instrument on the right to take from:
+**Copy zone** puts the zone picked there in place of the zone the same pad zone plays (a better
+rimshot), or adds it when there is none (the sidestick a library lacks, from a similar drum in
+another); **Copy cell** adds the cell picked there to the layer picked on the left. **Add WAVs...**
+adds WAV hits (44.1 kHz) to the picked layer, **Remove cell** takes one out (a layer left empty
+goes), and **Zone -1 dB / +1 dB** turns a zone's cells down or up to sit with the rest. Both
+instruments need the same channels (one mix, or the same separate mics). **Save** writes over the
+file, **Save as...** to a new one; everything else in the instrument stays as it was.
+
 **Play...** (under the selected slot) plays its instrument on the PC the way the Mimic does: pick an
 articulation and a velocity and press **Hit** (each hit takes the layer's next round robin), or
 **Play every layer** to hear them soft to hard. It lists each layer's level and flags a layer louder
