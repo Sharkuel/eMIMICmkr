@@ -226,6 +226,10 @@ MainComponent::MainComponent()
     convertButton.onClick = [this] { convertWavFolder(); };
     kitButton.onClick = [this] { buildMimicKit(); };
     kitEditorButton.onClick = [this] { showKitEditor(); };
+    addAndMakeVisible (cellEditorButton);
+    cellEditorButton.onClick = [this] { showCellEditor(); };
+    cellEditorButton.setTooltip ("Opens the cell editor: an instrument's zones, velocity layers and wave cells, to take "
+                                 "zones and cells from another instrument or from WAVs, remove cells or turn a zone up or down.");
     kitEditorButton.setTooltip ("Opens the kit editor: put instruments in a Mimic kit's slots and set their volume, "
                                 "tune and mic levels and pans.");
     kitButton.setTooltip ("Makes a Mimic kit preset (.kit) from .mci files, starting from one of your own kits "
@@ -477,6 +481,7 @@ void MainComponent::resized()
     // The boxes, left to right; the right column holds Listen to zone and, below, Save state.
     auto rightColumn = boxes.removeFromRight (120);
     auditionButton.setBounds (rightColumn.withTrimmedTop (frameTop).removeFromTop (32));
+    cellEditorButton.setBounds (rightColumn.withTrimmedTop (frameTop + 32 + 14).removeFromTop (32));
     boxes.removeFromRight (gap);
 
     auto frame = boxes.removeFromLeft (186);
@@ -600,6 +605,11 @@ void MainComponent::setUpHelp()
          "Opens a page to edit a Mimic kit (.kit): drop .mci files on its 26 slots, turn slots on or off, and set "
          "each slot's volume and tune and each mic's level, pan and mute. A new kit starts from one of your own "
          "kits, so its pad settings carry over. Save writes the kit as <name>.mdp/[U] <name>.kit.");
+    add (cellEditorButton, "Cell editor",
+         "Opens a page to edit a Mimic instrument (.mci) cell by cell, as Pearl's Instrument Editor shows it: each "
+         "zone, its velocity layers and their round robins. Open a second instrument on the right to take a zone or "
+         "single cells from it (a sidestick one library lacks, from a similar drum in another), add WAV hits, remove "
+         "cells, and turn a zone up or down to match. Click a cell to hear it.");
     add (kitButton, "Build Mimic kit",
          "Makes a Mimic kit preset (.kit) from .mci files. It starts from one of your own Mimic kits, so its pad "
          "settings carry over.");
@@ -1910,6 +1920,30 @@ void MainComponent::showKitEditor()
         };
     }
     kitEditor->toFront (true);
+}
+
+void MainComponent::showCellEditor()
+{
+    if (cellEditor == nullptr)
+    {
+        cellEditor = std::make_unique<InstrumentEditorWindow> (*settings, [this]
+        {
+            juce::Component::SafePointer<MainComponent> safe (this);
+            juce::MessageManager::callAsync ([safe]
+            {
+                if (safe != nullptr)
+                    safe->cellEditor = nullptr;
+            });
+        });
+        cellEditor->editor().onPlay = [this] (const juce::AudioBuffer<float>& hit)
+        {
+            juce::AudioBuffer<float> copy (hit);
+            player.setSource (nullptr);
+            playing = std::make_unique<juce::MemoryAudioSource> (copy, true, false);
+            player.setSource (playing.get());
+        };
+    }
+    cellEditor->toFront (true);
 }
 
 void MainComponent::buildMimicKit()

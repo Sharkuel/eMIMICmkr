@@ -871,6 +871,71 @@ std::vector<int> velocityThresholds (const std::vector<double>& loudness)
     return out;
 }
 
+void writePool (MciFile& f, const std::vector<Samples>& stored, const std::vector<int>& poolRoundRobin,
+                const std::vector<std::vector<int>>& envelopes, const std::vector<float>& sampleVolumes,
+                const std::vector<int>& channels)
+{
+    auto put = [&f] (const std::string& key, Value v) { f.set (key, std::move (v)); };
+    // Pool: compress every sample, then lay out the RAM heads, first round robins first.
+    juce::MemoryOutputStream data;
+    std::vector<HeadLayout> layouts;
+    std::vector<int> dlen;
+    for (const auto& s : stored)
+    {
+        const auto before = data.getDataSize();
+        layouts.push_back (headLayout (encodeBlocks (s, data)));
+        dlen.push_back ((int) (data.getDataSize() - before));
+    }
+    std::vector<size_t> headOrder (stored.size());
+    std::iota (headOrder.begin(), headOrder.end(), size_t (0));
+    std::stable_sort (headOrder.begin(), headOrder.end(),
+                      [&] (size_t a, size_t b) { return poolRoundRobin[a] < poolRoundRobin[b]; });
+    std::vector<int> dedo (stored.size(), 0);
+    juce::MemoryOutputStream heads;
+    for (auto i : headOrder)
+    {
+        dedo[i] = (int) heads.getDataSize();
+        encodeHead (stored[i], layouts[i].desc, heads);
+    }
+    std::vector<int> dofs;
+    auto pos = (juce::int64) heads.getDataSize();
+    for (auto n : dlen)
+    {
+        if (pos > std::numeric_limits<int>::max())
+            throw Error ("the instrument is too large for a .mci file");
+        dofs.push_back ((int) pos);
+        pos += n;
+    }
+
+    const std::string Q = "INST0pool0";
+    std::vector<int> fcnt, desc, nobu;
+    for (size_t i = 0; i < stored.size(); ++i)
+    {
+        fcnt.push_back ((int) stored[i].size());   // values, all channels
+        desc.push_back (layouts[i].desc);
+        nobu.push_back (layouts[i].nobu);
+    }
+    put (Q + "psz", Value::ofInt ((int) stored.size()));
+    put (Q + "dofs", Value::ofInts (dofs));
+    put (Q + "dlen", Value::ofInts (dlen));
+    put (Q + "fcnt", Value::ofInts (fcnt));
+    put (Q + "nchn", Value::ofInts (channels));
+    put (Q + "dedo", Value::ofInts (dedo));
+    put (Q + "desc", Value::ofInts (desc));
+    put (Q + "nobu", Value::ofInts (nobu));
+    put (Q + "svol", Value::ofFloats (sampleVolumes));
+    for (size_t i = 0; i < stored.size(); ++i)
+    {
+        const auto& env = envelopes[i];
+        const auto R = Q + "rmsenv" + std::to_string (i);
+        put (R + "rmse", Value::ofInts (env));
+        put (R + "rmsl", Value::ofInt ((int) env.size()));
+        put (R + "mrms", Value::ofFloat ((double) *std::max_element (env.begin(), env.end())));
+    }
+    f.heads = heads.getMemoryBlock();
+    f.data = data.getMemoryBlock();
+}
+
 MciFile buildInstrument (const juce::String& name, const juce::String& instrumentType,
                          const std::vector<Articulation>& articulations, const juce::MemoryBlock& image,
                          const juce::String& library, const juce::String& mic,
@@ -1066,62 +1131,8 @@ MciFile buildInstrument (const juce::String& name, const juce::String& instrumen
         micList.push_back ({ mic.isNotEmpty() ? mic : instrumentType, micpos, mict, nchn > 1 });
     }
 
-    // Pool: compress every sample, then lay out the RAM heads, first round robins first.
-    juce::MemoryOutputStream data;
-    std::vector<HeadLayout> layouts;
-    std::vector<int> dlen;
-    for (const auto& s : stored)
-    {
-        const auto before = data.getDataSize();
-        layouts.push_back (headLayout (encodeBlocks (s, data)));
-        dlen.push_back ((int) (data.getDataSize() - before));
-    }
-    std::vector<size_t> headOrder (pool.size());
-    std::iota (headOrder.begin(), headOrder.end(), size_t (0));
-    std::stable_sort (headOrder.begin(), headOrder.end(),
-                      [&] (size_t a, size_t b) { return poolRoundRobin[a] < poolRoundRobin[b]; });
-    std::vector<int> dedo (pool.size(), 0);
-    juce::MemoryOutputStream heads;
-    for (auto i : headOrder)
-    {
-        dedo[i] = (int) heads.getDataSize();
-        encodeHead (stored[i], layouts[i].desc, heads);
-    }
-    std::vector<int> dofs;
-    auto pos = (juce::int64) heads.getDataSize();
-    for (auto n : dlen)
-    {
-        if (pos > std::numeric_limits<int>::max())
-            throw Error ("the instrument is too large for a .mci file");
-        dofs.push_back ((int) pos);
-        pos += n;
-    }
-
-    const std::string Q = "INST0pool0";
-    std::vector<int> fcnt, desc, nobu;
-    for (size_t i = 0; i < pool.size(); ++i)
-    {
-        fcnt.push_back ((int) stored[i].size());   // values, all channels
-        desc.push_back (layouts[i].desc);
-        nobu.push_back (layouts[i].nobu);
-    }
-    put (Q + "psz", Value::ofInt ((int) pool.size()));
-    put (Q + "dofs", Value::ofInts (dofs));
-    put (Q + "dlen", Value::ofInts (dlen));
-    put (Q + "fcnt", Value::ofInts (fcnt));
-    put (Q + "nchn", Value::ofInts (std::vector<int> (pool.size(), nchn)));
-    put (Q + "dedo", Value::ofInts (dedo));
-    put (Q + "desc", Value::ofInts (desc));
-    put (Q + "nobu", Value::ofInts (nobu));
-    put (Q + "svol", Value::ofFloats (std::vector<float> (pool.size(), (float) sampleVolume)));
-    for (size_t i = 0; i < pool.size(); ++i)
-    {
-        const auto& env = envelopes[i];
-        const auto R = Q + "rmsenv" + std::to_string (i);
-        put (R + "rmse", Value::ofInts (env));
-        put (R + "rmsl", Value::ofInt ((int) env.size()));
-        put (R + "mrms", Value::ofFloat ((double) *std::max_element (env.begin(), env.end())));
-    }
+    writePool (f, stored, poolRoundRobin, envelopes, std::vector<float> (pool.size(), (float) sampleVolume),
+               std::vector<int> (pool.size(), nchn));
 
     for (size_t z = 0; z < zones.size(); ++z)
     {
@@ -1168,8 +1179,6 @@ MciFile buildInstrument (const juce::String& name, const juce::String& instrumen
     }
 
     f.image = image;
-    f.heads = heads.getMemoryBlock();
-    f.data = data.getMemoryBlock();
     return f;
 }
 } // namespace emk::mci

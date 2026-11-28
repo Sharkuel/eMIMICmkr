@@ -11,6 +11,8 @@
 //
 // tests/test_cpp_converter.py compares --convert with tools/mci/wav2mci.py.
 #include "../../Source/Core/MciPlayer.h"
+#include "../../Source/Core/InstrumentEdit.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 #include "../../Source/Core/MimicKit.h"
 #include "../../Source/Core/WavToMci.h"
 #include <cstdio>
@@ -373,6 +375,80 @@ void writeTone (const juce::File& f, double seconds, double amp)
     f.replaceWithData (out.getData(), out.getDataSize());
 }
 
+/** The cell editor: an instrument opened and saved unchanged is the same file; zones and cells
+    from another instrument or a WAV go in, cells come out, a zone turns down. */
+void checkInstrumentEdit()
+{
+    auto hit = [] (int length, int level)
+    {
+        mci::Samples s ((size_t) length);
+        for (size_t i = 0; i < s.size(); ++i)
+            s[i] = (int) (level * std::exp (-(double) i / 2000.0) * (i % 2 == 0 ? 1 : -1));
+        return s;
+    };
+    auto art = [&] (const char* name, int type, int level)
+    {
+        mci::Articulation a;
+        a.name = name;
+        a.zoneType = type;
+        a.layers = { { hit (4000, level / 4), hit (4100, level / 4) }, { hit (5000, level) } };
+        return a;
+    };
+    const auto foundry = mci::buildInstrument ("Foundry Snare", "Snare",
+        { art ("Snare Center", 1, 1 << 20), art ("Snare Rimshot", 3, 1 << 21) }, WavToMci::thumbnail(), "Library A");
+    const auto other = mci::buildInstrument ("Other Snare", "Snare",
+        { art ("Snare Center", 1, 1 << 19), art ("Snare Sidestick", 4, 1 << 18) }, WavToMci::thumbnail(), "Library B");
+
+    InstrumentEdit edit (mci::readMci (mci::writeMci (foundry).getData(), mci::writeMci (foundry).getSize()));
+    check (edit.zones.size() == 2 && edit.zones[1].name() == "Snare Rimshot" && edit.zones[1].layers.size() == 2
+           && edit.zones[1].layers[0].cells.size() == 2 && edit.zones[1].zoneType == 3 && edit.cellCount() == 6,
+           "edit: zones, layers and cells read");
+    check (mci::writeMci (edit.save()) == mci::writeMci (foundry), "edit: saved unchanged, the same file");
+
+    const InstrumentEdit from (other);
+    const auto added = edit.copyZone (from, 1);
+    check (edit.zones.size() == 3 && edit.zones[2].name() == "Snare Sidestick" && edit.zones[2].zoneType == 4
+           && edit.zones[2].artid() == 2 && added.contains ("Added"), "edit: a zone from another instrument is added");
+    const auto replaced = edit.copyZone (from, 0);
+    check (edit.zones.size() == 3 && edit.zones[0].artid() == 0 && replaced.startsWith ("Replaced Snare Center"),
+           "edit: a zone the same pad zone plays is replaced");
+    edit.copyCell (from, 1, 1, 0, 1, 0);
+    check (edit.zones[1].layers[0].cells.size() == 3, "edit: a cell is added to a layer");
+    edit.removeCell (1, 1, 0);
+    check (edit.zones[1].layers.size() == 1, "edit: a layer left empty goes");
+    const int secondFrom = edit.zones[0].layers[1].minVelocity();
+    edit.removeCell (0, 0, 0);
+    edit.removeCell (0, 0, 0);
+    check (secondFrom > 1 && edit.zones[0].layers.size() == 1 && edit.zones[0].layers[0].minVelocity() == 1,
+           "edit: the lowest layer left starts at velocity 1");
+
+    juce::TemporaryFile wavFile (".wav");
+    {
+        juce::AudioBuffer<float> b (1, 3000);
+        for (int i = 0; i < 3000; ++i)
+            b.setSample (0, i, 0.5f * std::exp (-(float) i / 500.0f));
+        juce::WavAudioFormat wav;
+        std::unique_ptr<juce::OutputStream> stream (wavFile.getFile().createOutputStream());
+        auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions{}.withSampleRate (44100).withNumChannels (1).withBitsPerSample (24));
+        writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+    }
+    edit.addWav (wavFile.getFile(), 2, 0);
+    check (edit.zones[2].layers[0].cells.size() == 3 && edit.zones[2].layers[0].cells[2].samples.size() == 3000,
+           "edit: a WAV is added as a round robin");
+
+    const auto peakBefore = *std::max_element (edit.zones[0].layers[0].cells[0].samples.begin(), edit.zones[0].layers[0].cells[0].samples.end());
+    edit.changeLevel (0, -6.0206);
+    const auto peakAfter = *std::max_element (edit.zones[0].layers[0].cells[0].samples.begin(), edit.zones[0].layers[0].cells[0].samples.end());
+    check (std::abs (peakAfter * 2 - peakBefore) <= 2, "edit: a zone turned down 6 dB");
+
+    const auto saved = edit.save();
+    const auto back = mci::readMci (mci::writeMci (saved).getData(), mci::writeMci (saved).getSize());
+    MciPlayer player (back);
+    check (player.articulations().size() == 3 && player.hit (2, 100).getNumSamples() > 0 && player.hit (0, 127).getNumSamples() > 0
+           && back.getInt ("INST0zonecnt") == 3 && back.getString ("INST0libnam") == "Library A",
+           "edit: the saved instrument plays every zone");
+}
+
 void checkPieceDefaults()
 {
     using emk::PieceDefaults;
@@ -704,6 +780,7 @@ int main (int argc, char** argv)
         checkPlayer();
         checkKits();
         checkPieceDefaults();
+        checkInstrumentEdit();
         checkNameStyle();
     }
     catch (const std::exception& e)

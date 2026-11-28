@@ -199,6 +199,14 @@ first 32768 values), so the memory a kit needs stays about the same. Not tried y
    rows; **Record everything again** starts over. eMIMICmkr can't hear a change made inside the plugin
    (another kit piece on the same note, a mic or an effect), so after one of those record everything
    again. Either way, a zone's old hits that the new recording doesn't make are removed.
+   **Zones from another library**: a library missing a zone (SD3's Metal Foundry has no snare sidestick, say)
+   can borrow it from another. Record the first kit, then load the other library, type the **same kit name**,
+   tick only the missing rows (same piece, Snare) and record: the new hits join the piece's folder and Convert
+   builds one instrument from both. When the second recording comes from another library or plugin, the zones,
+   name, library and picture recorded before stay, and the new hits are brought to their level: a zone both
+   tables have (the snare's CENTER row, ticked or not) is played once at the loudest velocity recorded before
+   and compared over its first quarter second; the change shows in the recording's report. With separate
+   mics, record both the same way.
    **Settings...** (next to Mics) has two pages. **Kit pieces** sets defaults for each kind of piece: kick,
    snare, toms, hi-hat, ride, crashes (with splashes and chinas) and percussion. Each has its own **most hits per
    zone** (in place of the main one), **softest** and **hardest velocity**, and **longest recording**; how long its
@@ -283,6 +291,17 @@ folder** to place a whole folder as Build Mimic kit does. For the selected slot 
 on or off, set its volume and tune, and each mic's level, pan and mute; **Centre all pans** centres
 every mic in the kit. Double-click a fader to reset it. **Save** writes over the kit, or saves a
 new one beside it when you changed its name; **Save as...** asks for a folder.
+
+**Cell editor** (under Listen to zone) opens a Mimic instrument (`.mci`) cell by cell, as Pearl's
+Instrument Editor shows it: each zone (with the pad zone that plays it), its velocity layers, and
+their round robins. Click a cell to hear it. Open a second instrument on the right to take from:
+**Copy zone** puts the zone picked there in place of the zone the same pad zone plays (a better
+rimshot), or adds it when there is none (the sidestick a library lacks, from a similar drum in
+another); **Copy cell** adds the cell picked there to the layer picked on the left. **Add WAVs...**
+adds WAV hits (44.1 kHz) to the picked layer, **Remove cell** takes one out (a layer left empty
+goes), and **Zone -1 dB / +1 dB** turns a zone's cells down or up to sit with the rest. Both
+instruments need the same channels (one mix, or the same separate mics). **Save** writes over the
+file, **Save as...** to a new one; everything else in the instrument stays as it was.
 
 **Play...** (under the selected slot) plays its instrument on the PC the way the Mimic does: pick an
 articulation and a velocity and press **Hit** (each hit takes the layer's next round robin), or

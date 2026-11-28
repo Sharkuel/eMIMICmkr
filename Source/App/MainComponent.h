@@ -8,6 +8,7 @@
 #include "ScreenTools.h"
 #include "IconButton.h"
 #include "KitEditor.h"
+#include "InstrumentEditor.h"
 #include "SettingsWindow.h"
 #include <BinaryData.h>
 #include <map>
@@ -127,6 +128,9 @@ private:
                                                                                 BinaryData::kiteditoricon_pngSize) };
     std::unique_ptr<KitEditorWindow> kitEditor;
     void showKitEditor();
+    juce::TextButton cellEditorButton { "Cell editor" };
+    std::unique_ptr<InstrumentEditorWindow> cellEditor;
+    void showCellEditor();
     // Defaults per kind of piece (kick, snare, toms...): recording, instrument length, kit slot.
     // Settings: defaults per kind of piece, and where Mimic files go and how they're named.
     juce::TextButton settingsButton { "Settings..." };
