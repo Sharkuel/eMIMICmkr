@@ -2,6 +2,7 @@
 #include <BinaryData.h>
 #include <iostream>
 #include "MockupExport.h"
+#include "PieceDefaultsEditor.h"
 #include "PluginScanner.h"
 #include "SquareLook.h"
 
@@ -50,8 +51,18 @@ private:
         {
             const auto svg = folder.getChildFile ("eMIMICmkr-main-window.svg");
             const auto png = folder.getChildFile ("eMIMICmkr-main-window.png");
-            const bool ok = MockupExport::writeSvg (*mockup, svg) && MockupExport::writePng (*mockup, png);
-            std::cout << (ok ? "Saved " + svg.getFullPathName() + " and " + png.getFileName() : juce::String ("Couldn't save the mockup"))
+            // The Piece defaults page too, with the app's own settings.
+            juce::PropertiesFile::Options options;
+            options.applicationName = "eMIMICmkr";
+            options.filenameSuffix = ".settings";
+            options.osxLibrarySubFolder = "Application Support";
+            juce::PropertiesFile settings (options);
+            PieceDefaultsEditor pieces (settings);
+            const auto piecesPng = folder.getChildFile ("eMIMICmkr-piece-defaults.png");
+            const bool ok = MockupExport::writeSvg (*mockup, svg) && MockupExport::writePng (*mockup, png)
+                            && MockupExport::writePng (pieces, piecesPng);
+            std::cout << (ok ? "Saved " + svg.getFullPathName() + ", " + png.getFileName() + " and " + piecesPng.getFileName()
+                             : juce::String ("Couldn't save the mockup"))
                       << std::endl;
             mockup = nullptr;
             setApplicationReturnValue (ok ? 0 : 1);

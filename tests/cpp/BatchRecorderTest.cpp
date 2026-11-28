@@ -240,6 +240,44 @@ bool resumeKeepsWhatWasRecorded (const juce::File& root)
     return ok;
 }
 
+/** Piece defaults: the snare records its own hit count and velocity range, the kick keeps the
+    main settings, and a neutral piece leaves recording.txt as it was. */
+bool pieceDefaultsRecord (const juce::File& root)
+{
+    FakeDrums plugin;
+    emk::KitMap map;
+    map.kitName = "Defaults Kit";
+    map.zones.add ({ "Snare", "SNARE1 CENTER", 38 });
+    map.zones.add ({ "Kick", "KICK1", 36 });
+    emk::BatchRecorder::Settings settings;
+    settings.hitsPerZone = 4;
+    settings.fitMimicLimits = false;
+    settings.render.maxSeconds = 0.5;
+    const auto plainInfo = emk::BatchRecorder::zoneInfo (map.zones[1], emk::BatchRecorder::velocities (4, 1, 127), settings, "x");
+    auto& snare = settings.pieces[emk::PieceDefaults::snare];
+    snare.hits = 3;
+    snare.softest = 60;
+    snare.hardest = 100;
+    snare.recordSeconds = 0.25;
+    emk::BatchRecorder::record (plugin, map, settings, root, [] (const auto&) { return true; });
+    juce::StringArray snareHits, kickHits;
+    for (const auto& f : emk::BatchRecorder::fileFor (root, map.kitName, map.zones[0], 1, 1).getParentDirectory()
+                             .findChildFiles (juce::File::findFiles, false, "*.wav"))
+        snareHits.add (f.getFileName().fromLastOccurrenceOf (" - ", false, false));
+    for (const auto& f : emk::BatchRecorder::fileFor (root, map.kitName, map.zones[1], 1, 1).getParentDirectory()
+                             .findChildFiles (juce::File::findFiles, false, "*.wav"))
+        kickHits.add (f.getFileName());
+    snareHits.sort (false);
+    const auto info = emk::BatchRecorder::fileFor (root, map.kitName, map.zones[0], 1, 1).getParentDirectory()
+                          .getChildFile (emk::BatchRecorder::zoneInfoFile).loadFileAsString();
+    const auto kickInfo = emk::BatchRecorder::zoneInfo (map.zones[1], emk::BatchRecorder::velocities (4, 1, 127), settings, "x");
+    const bool ok = snareHits == juce::StringArray { "001v100.wav", "002v80.wav", "003v60.wav" } && kickHits.size() == 4
+                    && info.contains ("longest: 0.25 s") && kickInfo == plainInfo;
+    std::printf ("piece defaults %s (snare %s, kick %d hits)\n", ok ? "ok" : "WRONG",
+                 snareHits.joinIntoString (" ").toRawUTF8(), kickHits.size());
+    return ok;
+}
+
 /** Kits queued keep their plugin state and map, in order; a preset that stays silent is waited
     for, then given up on. */
 bool queueKeepsKits (const juce::File& root)
@@ -1314,7 +1352,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;

@@ -894,7 +894,7 @@ void WavToMci::fitLength (mci::Samples& x, int maxFrames, int fadeFrames, int ch
 mci::MciFile WavToMci::build (const Piece& piece, const Input& src, const juce::String& name, bool choke, bool hatAsRide,
                               const std::function<void (const juce::String&)>& log,
                               const std::function<void()>& onWavRead, bool fullLength,
-                              int cellsPercent, bool stockLimits, bool mixMics)
+                              int cellsPercent, bool stockLimits, bool mixMics, double longestSeconds)
 {
     // Recorded with separate mics (five-channel WAVs): kept apart unless mixMics.
     bool mics = false;
@@ -974,8 +974,14 @@ mci::MciFile WavToMci::build (const Piece& piece, const Input& src, const juce::
         if (maxHits > 0 && (int) hits.size() > maxHits)   // keep an even spread of velocities
             hits = evenSpread (std::move (hits), maxHits);
         const auto split = rr > 0 ? roundRobinLayers (std::move (hits), rr) : splitLayers (std::move (hits), layers);
-        const auto maxFrames = fullLength ? 0 : (int) std::lround (maxSeconds (ringsLike, pieceHasBell, key) * sampleRate);
-        const auto fadeFrames = (int) std::lround (fadeSeconds (ringsLike, pieceHasBell, key) * sampleRate);
+        // A length set in the piece defaults replaces the Pearl-like one; a long fade (cymbals,
+        // open hats) keeps to half the hit, as it does at the default length.
+        const auto keep = longestSeconds > 0 ? longestSeconds : maxSeconds (ringsLike, pieceHasBell, key);
+        const auto fade = longestSeconds > 0 && fadeSeconds (ringsLike, pieceHasBell, key) > shortFadeSeconds
+                              ? longestSeconds * 0.5
+                              : std::min (keep, fadeSeconds (ringsLike, pieceHasBell, key));
+        const auto maxFrames = fullLength ? 0 : (int) std::lround (keep * sampleRate);
+        const auto fadeFrames = (int) std::lround (fade * sampleRate);
         Zone z;
         for (const auto& layer : split)
         {
@@ -1349,8 +1355,10 @@ WavToMci::Report WavToMci::run (const juce::Array<juce::File>& inputs, const juc
         {
             try
             {
+                const auto longest = options.pieces[PieceDefaults::ofFamily (piece.family, piece.find ("bell") != nullptr)]
+                                         .keepSeconds;
                 auto f = build (piece, src, title, options.choke, asRide, log, onWavRead, options.fullLength, options.cellsPercent,
-                                options.stockLimits, options.mixMics);
+                                options.stockLimits, options.mixMics, longest);
                 if (info.library.isNotEmpty())
                     f.set ("INST0libnam", mci::Value::ofString (info.library));
                 if (info.image.getSize() > 0)

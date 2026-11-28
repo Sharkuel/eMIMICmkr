@@ -354,6 +354,112 @@ void checkKits()
     check (MimicKit::kitName (out) == "My Kit" && MimicKit::kitFolderOf (out) == dir.getFile(), "kit name and folder");
 }
 
+/** A mono 16-bit 44.1 kHz WAV of a decaying tone, `seconds` long. */
+void writeTone (const juce::File& f, double seconds, double amp)
+{
+    const int n = (int) (seconds * 44100);
+    juce::MemoryOutputStream out;
+    auto u32 = [&] (juce::uint32 v) { out.writeInt ((int) v); };
+    auto u16 = [&] (int v) { out.writeShort ((short) v); };
+    out.write ("RIFF", 4); u32 ((juce::uint32) (36 + n * 2)); out.write ("WAVE", 4);
+    out.write ("fmt ", 4); u32 (16); u16 (1); u16 (1); u32 (44100); u32 (44100 * 2); u16 (2); u16 (16);
+    out.write ("data", 4); u32 ((juce::uint32) (n * 2));
+    for (int i = 0; i < n; ++i)
+        u16 ((int) std::lround (amp * 30000.0 * std::sin (i / 7.0) * std::exp (-i / 88200.0)));
+    f.getParentDirectory().createDirectory();
+    f.replaceWithData (out.getData(), out.getDataSize());
+}
+
+void checkPieceDefaults()
+{
+    using emk::PieceDefaults;
+    check (PieceDefaults::ofLabel ("KICK") == PieceDefaults::kick && PieceDefaults::ofLabel ("SNARE1 RIMSHOT") == PieceDefaults::snare
+           && PieceDefaults::ofLabel ("TOM3 CENTER") == PieceDefaults::tom && PieceDefaults::ofLabel ("HATS BOW OPEN2") == PieceDefaults::hiHat
+           && PieceDefaults::ofLabel ("RIDE1 BELL") == PieceDefaults::ride && PieceDefaults::ofLabel ("CHINA1 EDGE") == PieceDefaults::cymbal
+           && PieceDefaults::ofLabel ("PERC1 MAIN") == PieceDefaults::perc && PieceDefaults::ofLabel ("COWBELL") == PieceDefaults::perc,
+           "piece type from a zone label");
+    check (PieceDefaults::ofFamily ("cymbal", true) == PieceDefaults::ride && PieceDefaults::ofFamily ("cymbal", false) == PieceDefaults::cymbal
+           && PieceDefaults::ofFamily ("hat", false) == PieceDefaults::hiHat && PieceDefaults::ofInstrumentType ("Ride") == PieceDefaults::ride
+           && PieceDefaults::ofInstrumentType ("Tom") == PieceDefaults::tom, "piece type from a family and an instrument type");
+
+    PieceDefaults d;
+    check (d.isNeutral() && d.toXmlString().isEmpty(), "untouched defaults are neutral and saved as nothing");
+    d[PieceDefaults::snare].hits = 40;
+    d[PieceDefaults::snare].softest = 20;
+    d[PieceDefaults::snare].volume = 0.8f;
+    d[PieceDefaults::ride].keepSeconds = 12.5;
+    d[PieceDefaults::tom].pan = 0.25f;
+    const auto back = PieceDefaults::fromXmlString (d.toXmlString());
+    check (! back.isNeutral() && back[PieceDefaults::snare] == d[PieceDefaults::snare] && back[PieceDefaults::ride] == d[PieceDefaults::ride]
+           && back[PieceDefaults::tom] == d[PieceDefaults::tom] && back[PieceDefaults::kick].isNeutral(), "defaults round trip");
+    check (PieceDefaults::fromXmlString ("not xml").isNeutral(), "unreadable defaults are neutral");
+
+    // Kits: a snare and a tom take their slot settings; the kick, left neutral, keeps the template's.
+    juce::TemporaryFile dir;
+    dir.getFile().createDirectory();
+    const mci::Samples s (3000, 1 << 16);
+    const mci::Layers one { { s } };
+    mci::Articulation a;
+    a.name = "Center";
+    a.zoneType = 1;
+    a.layers = one;
+    juce::Array<juce::File> files;
+    for (const auto& [name, type] : { std::pair<const char*, const char*> { "22 Kick", "Kick" }, { "14 Snare", "Snare" }, { "12 Tom", "Tom" } })
+    {
+        const auto file = dir.getFile().getChildFile (juce::String (name) + ".mci");
+        check (mci::writeMciFile (mci::buildInstrument (name, type, { a }, WavToMci::thumbnail()), file).wasOk(), "write instrument");
+        files.add (file);
+    }
+    const auto templateFile = dir.getFile().getChildFile ("template.kit");
+    check (mci::writeKitFile (templateKit(), templateFile).wasOk(), "write template");
+    const auto plainOut = dir.getFile().getChildFile ("plain.kit"), out = dir.getFile().getChildFile ("defaults.kit");
+    MimicKit::buildFile (files, templateFile, plainOut);
+    MimicKit::buildFile (files, templateFile, out, d);
+    const auto plain = mci::readSettings (plainOut), kit = mci::readSettings (out);
+    check (juce::exactlyEqual (MimicKit::channelValue (kit, "Snare", "iv", 1.0f), 0.8f)
+           && juce::exactlyEqual (MimicKit::channelValue (kit, "Tom 1", "iv", 1.0f), MimicKit::channelValue (plain, "Tom 1", "iv", 1.0f))
+           && juce::exactlyEqual (MimicKit::mics (kit, "Tom 1")[0].pan, 0.25f)
+           && juce::exactlyEqual (MimicKit::mics (kit, "Snare")[0].pan, 0.5f)
+           && juce::exactlyEqual (MimicKit::channelValue (kit, "Kick", "iv", 1.0f), MimicKit::channelValue (plain, "Kick", "iv", 1.0f)),
+           "build applies the slot defaults of each kind");
+    MimicKit::Report unused;
+    const auto neutralKit = MimicKit::build (mci::readSettings (templateFile),
+        { MimicKit::readInstrument (files[0]), MimicKit::readInstrument (files[1]), MimicKit::readInstrument (files[2]) }, unused,
+        PieceDefaults{});
+    check (mci::writeKit (plain) == mci::writeKit (neutralKit), "neutral defaults build the same kit");
+
+    auto edited = plain;
+    const auto snare = MimicKit::readInstrument (files[1]);
+    MimicKit::place (edited, "Snare Layer", snare, d);   // an empty slot: takes the defaults
+    MimicKit::setChannelValue (edited, "Snare", "iv", 1.3f);
+    MimicKit::place (edited, "Snare", snare, d);         // a loaded one keeps what the user set
+    check (juce::exactlyEqual (MimicKit::channelValue (edited, "Snare Layer", "iv", 1.0f), 0.8f)
+           && juce::exactlyEqual (MimicKit::channelValue (edited, "Snare", "iv", 1.0f), 1.3f), "place applies defaults to empty slots only");
+
+    // The converter: a 6 s kick is cut to 2.5 s by default, to 1 s with keepSeconds.
+    const auto render = dir.getFile().getChildFile ("Long Kick");
+    for (int i = 1; i <= 3; ++i)
+        writeTone (render.getChildFile ("Long Kick - KICK").getChildFile ("Long Kick - KICK - 00" + juce::String (i) + "v"
+                                                                          + juce::String (128 - i * 40) + ".wav"), 6.0, i / 3.0);
+    auto longest = [&] (const PieceDefaults& pieces, const juce::String& to)
+    {
+        WavToMci::Options o;
+        o.pieces = pieces;
+        const auto outDir = dir.getFile().getChildFile (to);
+        const auto report = WavToMci::run (render, outDir, o, {}, {});
+        check (report.written.size() == 1, "converted the kick");
+        const auto f = mci::readMci (juce::File (report.written[0]));
+        size_t most = 0;
+        for (int i = 0; i < f.getInt ("INST0pool0psz"); ++i)
+            most = std::max (most, mci::sample (f, i).size());
+        return (double) most / WavToMci::sampleRate;
+    };
+    PieceDefaults shortKick;
+    shortKick[PieceDefaults::kick].keepSeconds = 1.0;
+    const auto normal = longest ({}, "normal"), cut = longest (shortKick, "short");
+    check (std::abs (normal - 2.5) < 0.01 && std::abs (cut - 1.0) < 0.01, "keepSeconds sets the longest hit kept");
+}
+
 int buildKit (const juce::StringArray& args)
 {
     try
@@ -543,6 +649,7 @@ int main (int argc, char** argv)
         checkContainer();
         checkPlayer();
         checkKits();
+        checkPieceDefaults();
     }
     catch (const std::exception& e)
     {

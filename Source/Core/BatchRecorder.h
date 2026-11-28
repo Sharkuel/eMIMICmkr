@@ -1,6 +1,7 @@
 #pragma once
 #include "HitRenderer.h"
 #include "KitMap.h"
+#include "PieceDefaults.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 
 namespace emk
@@ -29,6 +30,15 @@ public:
             Off, every zone is recorded again. Either way a zone's old hits that this
             recording doesn't make are removed, so they can't end up in its instrument. */
         bool keepExisting = false;
+        /** Per kind of piece: its own most hits, velocity range and recording length, in
+            place of hitsPerZone, softest/hardestVelocity and render.maxSeconds. */
+        PieceDefaults pieces;
+
+        /** What a zone records with, the piece defaults for its kind applied. */
+        int hitsFor (const KitZone& zone) const;
+        int softestFor (const KitZone& zone) const;
+        int hardestFor (const KitZone& zone) const;
+        double secondsFor (const KitZone& zone) const;
     };
 
     static constexpr const char* zoneInfoFile = "recording.txt";

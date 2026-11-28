@@ -1,5 +1,6 @@
 #pragma once
 #include "Mci.h"
+#include "PieceDefaults.h"
 
 /** Builds Pearl Mimic kit presets (.kit) from instruments eMIMICmkr made.
 
@@ -61,8 +62,10 @@ std::map<juce::String, size_t> assignSlots (const juce::StringArray& slots, cons
                                             const mci::MciFile& kit, Report& report);
 
 /** The template kit with its slots refilled: every slot not given an instrument is emptied.
-    Mixer channels keep the template's settings, panned to the centre. Throws mci::Error. */
-mci::MciFile build (const mci::MciFile& templateKit, const std::vector<Instrument>& instruments, Report& report);
+    Mixer channels keep the template's settings, panned to the centre, then take the volume, tune
+    and pan the piece defaults give the instrument's kind (applyDefaults). Throws mci::Error. */
+mci::MciFile build (const mci::MciFile& templateKit, const std::vector<Instrument>& instruments, Report& report,
+                    const PieceDefaults& pieces = {});
 
 /** One slot as the kit editor shows it. */
 struct Slot
@@ -74,8 +77,14 @@ std::vector<Slot> slotList (const mci::MciFile& kit);
 
 /** Puts an instrument in a slot. A slot that held something keeps its mixer channel (EQ,
     compressors, pans); an empty one gets a copy of the first loaded slot's, EQ and compressors
-    off. Throws mci::Error. */
-void place (mci::MciFile& kit, const juce::String& slot, const Instrument&);
+    off, then the volume, tune and pan the piece defaults give the instrument's kind. Throws mci::Error. */
+void place (mci::MciFile& kit, const juce::String& slot, const Instrument&, const PieceDefaults& pieces = {});
+
+/** Sets a loaded slot's volume (iv), tune (tn) and every mic's pan to what the defaults give
+    an instrument of this INST0instyp; values left neutral (volume 1, tune 0.5, pan 0.5) leave
+    the channel as it is. Returns whether anything was set. */
+bool applyDefaults (mci::MciFile& kit, const juce::String& slot, const juce::String& instrumentType,
+                    const PieceDefaults&);
 void empty (mci::MciFile& kit, const juce::String& slot);
 /** False, with the reason, for a hi-hat outside the Hi-Hat slot or anything else in it. */
 bool canTake (const juce::String& slot, const Instrument&, juce::String& why);
@@ -111,5 +120,6 @@ juce::File kitFolderOf (const juce::File&);
 juce::File kitFile (const juce::File& folder, const juce::String& kitName);
 
 /** Reads every .mci in mciFiles, builds the kit and writes it. Throws mci::Error. */
-Report buildFile (const juce::Array<juce::File>& mciFiles, const juce::File& templateKit, const juce::File& out);
+Report buildFile (const juce::Array<juce::File>& mciFiles, const juce::File& templateKit, const juce::File& out,
+                  const PieceDefaults& pieces = {});
 } // namespace emk::MimicKit
