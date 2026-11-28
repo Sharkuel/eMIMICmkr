@@ -1,5 +1,6 @@
 #pragma once
 #include "Mci.h"
+#include "PieceDefaults.h"
 #include <functional>
 #include <memory>
 
@@ -26,6 +27,7 @@ public:
         bool fullLength = false;  // keep every tail as recorded instead of cutting it (maxSeconds)
         juce::String name;        // instrument name, used only when the input holds one piece
         bool mixMics = false;     // mix hits recorded with separate mics into one, as a plain recording
+        PieceDefaults pieces;     // per kind of piece: keepSeconds in place of maxSeconds (unless fullLength)
     };
 
     struct Report
@@ -187,6 +189,7 @@ public:
     static mci::MciFile build (const Piece&, const Input&, const juce::String& name, bool choke, bool hatAsRide,
                                const std::function<void (const juce::String&)>& log,
                                const std::function<void()>& onWavRead = {}, bool fullLength = false,
-                               int cellsPercent = 100, bool stockLimits = false, bool mixMics = false);
+                               int cellsPercent = 100, bool stockLimits = false, bool mixMics = false,
+                               double longestSeconds = 0);   // > 0: every hit cut to this, in place of maxSeconds
 };
 } // namespace emk

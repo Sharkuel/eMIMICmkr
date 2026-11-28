@@ -8,6 +8,7 @@
 #include "ScreenTools.h"
 #include "IconButton.h"
 #include "KitEditor.h"
+#include "PieceDefaultsEditor.h"
 #include <BinaryData.h>
 #include <map>
 #include <set>
@@ -126,6 +127,13 @@ private:
                                                                                 BinaryData::kiteditoricon_pngSize) };
     std::unique_ptr<KitEditorWindow> kitEditor;
     void showKitEditor();
+    // Defaults per kind of piece (kick, snare, toms...): recording, instrument length, kit slot.
+    juce::TextButton pieceDefaultsButton { "Piece defaults..." };
+    std::unique_ptr<PieceDefaultsWindow> pieceDefaultsWindow;
+    void showPieceDefaults();
+    emk::PieceDefaults pieceDefaults() const { return pieces; }
+    emk::PieceDefaults pieces;        // as saved in settings, read again after each change
+    int maxHitsFor (int row) const;   // Most hits per zone, or the row's piece defaults
     juce::ToggleButton allButton { "All" }, noneButton { "None" };   // ticked while every row / no row is ticked
     void showSelection();
     juce::GroupComponent midiGroup { {}, "MIDI" }, rowsGroup { {}, "ROWS" }, selectGroup { {}, "SELECT" },

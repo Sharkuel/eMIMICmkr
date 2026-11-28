@@ -256,7 +256,8 @@ void fill (mci::MciFile& kit, const juce::String& slot, const Instrument& in,
 }
 } // namespace
 
-mci::MciFile build (const mci::MciFile& templateKit, const std::vector<Instrument>& instruments, Report& report)
+mci::MciFile build (const mci::MciFile& templateKit, const std::vector<Instrument>& instruments, Report& report,
+                    const PieceDefaults& pieces)
 {
     const auto slots = slotsOf (templateKit);
     if (slots.isEmpty())
@@ -278,6 +279,7 @@ mci::MciFile build (const mci::MciFile& templateKit, const std::vector<Instrumen
         // The template's own channel for the slot, or the donor's.
         const auto source = loaded (templateKit, slot) ? slot : donor;
         fill (kit, slot, in, templateKit, source, true);
+        applyDefaults (kit, slot, in.type(), pieces);
     }
     return kit;
 }
@@ -302,13 +304,39 @@ std::vector<Slot> slotList (const mci::MciFile& kit)
     return list;
 }
 
-void place (mci::MciFile& kit, const juce::String& slot, const Instrument& in)
+void place (mci::MciFile& kit, const juce::String& slot, const Instrument& in, const PieceDefaults& pieces)
 {
     if (! slotsOf (kit).contains (slot))
         throw mci::Error ("the kit has no slot " + slot.toStdString());
     // A slot already holding something keeps its own mixer channel; an empty one borrows one.
-    const auto source = loaded (kit, slot) ? slot : donorOf (kit);
+    const bool wasLoaded = loaded (kit, slot);
+    const auto source = wasLoaded ? slot : donorOf (kit);
     fill (kit, slot, in, kit, source, false);
+    // The piece defaults set up a new channel; one the user already set stays as it was.
+    if (! wasLoaded)
+        applyDefaults (kit, slot, in.type(), pieces);
+}
+
+bool applyDefaults (mci::MciFile& kit, const juce::String& slot, const juce::String& instrumentType,
+                    const PieceDefaults& pieces)
+{
+    const auto& d = pieces[PieceDefaults::ofInstrumentType (instrumentType)];
+    if (! d.changesKit() || ! loaded (kit, slot))
+        return false;
+    if (! juce::exactlyEqual (d.volume, 1.0f))
+        setChannelValue (kit, slot, "iv", d.volume);
+    if (! juce::exactlyEqual (d.tune, 0.5f))
+        setChannelValue (kit, slot, "tn", d.tune);
+    if (! juce::exactlyEqual (d.pan, 0.5f))
+    {
+        auto list = mics (kit, slot);
+        for (size_t m = 0; m < list.size(); ++m)
+        {
+            list[m].pan = d.pan;
+            setMic (kit, slot, (int) m, list[m]);
+        }
+    }
+    return true;
 }
 
 void empty (mci::MciFile& kit, const juce::String& slot)
@@ -494,7 +522,8 @@ std::vector<Instrument> instrumentsNear (const juce::File& kitFile)
     return out;
 }
 
-Report buildFile (const juce::Array<juce::File>& mciFiles, const juce::File& templateKit, const juce::File& out)
+Report buildFile (const juce::Array<juce::File>& mciFiles, const juce::File& templateKit, const juce::File& out,
+                  const PieceDefaults& pieces)
 {
     std::vector<Instrument> instruments;
     for (const auto& f : mciFiles)
@@ -503,7 +532,7 @@ Report buildFile (const juce::Array<juce::File>& mciFiles, const juce::File& tem
                       [] (const Instrument& a, const Instrument& b) { return a.file.getFileName() < b.file.getFileName(); });
 
     Report report;
-    const auto kit = build (mci::readSettings (templateKit), instruments, report);
+    const auto kit = build (mci::readSettings (templateKit), instruments, report, pieces);
     if (! out.getParentDirectory().createDirectory())
         throw mci::Error ("cannot create " + out.getParentDirectory().getFullPathName().toStdString());
     const auto result = mci::writeKitFile (kit, out);

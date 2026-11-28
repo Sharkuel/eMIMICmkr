@@ -142,7 +142,7 @@ juce::AudioBuffer<float> HitRenderer::renderHit (int note, int velocity, int cc4
 
     const int channels = busChannels();
     const int block = settings.blockSize;
-    const int maxSamples = (int) (settings.maxSeconds * settings.sampleRate);
+    const int maxSamples = (int) ((hitSeconds > 0 ? hitSeconds : settings.maxSeconds) * settings.sampleRate);
     const int noteOffAt = (int) (settings.noteLengthSeconds * settings.sampleRate);
     const int silentNeeded = (int) (settings.silenceSeconds * settings.sampleRate);
     const float threshold = juce::Decibels::decibelsToGain ((float) settings.silenceDb);

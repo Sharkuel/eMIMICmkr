@@ -1,4 +1,5 @@
 #include "KitEditor.h"
+#include "PieceDefaultsEditor.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
 namespace
@@ -528,7 +529,7 @@ void KitEditor::fillFromFolder()
             std::stable_sort (instruments.begin(), instruments.end(), [] (const auto& a, const auto& b)
                               { return a.file.getFileName() < b.file.getFileName(); });
             MimicKit::Report report;
-            kit = MimicKit::build (kit, instruments, report);
+            kit = MimicKit::build (kit, instruments, report, PieceDefaultsEditor::load (settings));
             juce::String text = "Placed " + juce::String ((int) report.placed.size()) + " instruments.";
             if (! report.leftOut.isEmpty())
                 text << " No slot for: " << report.leftOut.joinIntoString (", ") << ".";
@@ -616,7 +617,7 @@ void KitEditor::placeFiles (const juce::String& slot, const juce::StringArray& f
             juce::String why;
             if (! MimicKit::canTake (slot, in, why))
                 return setStatus (in.name() + " can't go in " + slot + ". " + why);
-            MimicKit::place (kit, slot, in);
+            MimicKit::place (kit, slot, in, PieceDefaultsEditor::load (settings));
             learn (in);
             settings.setValue ("mimicFolder", f.getParentDirectory().getFullPathName());
             changed();

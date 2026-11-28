@@ -74,6 +74,30 @@ bool BatchRecorder::writeWav (const juce::File& file, const juce::AudioBuffer<fl
     return temp.moveFileTo (file);
 }
 
+int BatchRecorder::Settings::hitsFor (const KitZone& zone) const
+{
+    const auto& p = pieces[PieceDefaults::ofLabel (zone.label)];
+    return p.hits > 0 ? p.hits : hitsPerZone;
+}
+
+int BatchRecorder::Settings::softestFor (const KitZone& zone) const
+{
+    const auto& p = pieces[PieceDefaults::ofLabel (zone.label)];
+    return p.softest != PieceDefaults::Settings{}.softest ? p.softest : softestVelocity;
+}
+
+int BatchRecorder::Settings::hardestFor (const KitZone& zone) const
+{
+    const auto& p = pieces[PieceDefaults::ofLabel (zone.label)];
+    return p.hardest != PieceDefaults::Settings{}.hardest ? p.hardest : hardestVelocity;
+}
+
+double BatchRecorder::Settings::secondsFor (const KitZone& zone) const
+{
+    const auto& p = pieces[PieceDefaults::ofLabel (zone.label)];
+    return p.recordSeconds > 0 ? p.recordSeconds : render.maxSeconds;
+}
+
 juce::String BatchRecorder::zoneInfo (const KitZone& zone, const juce::Array<int>& vels, const Settings& settings,
                                       const juce::String& pluginName)
 {
@@ -88,7 +112,7 @@ juce::String BatchRecorder::zoneInfo (const KitZone& zone, const juce::Array<int
          << "mics: " << (m.enabled() ? "close " + juce::String (m.close) + ", overheads " + juce::String (m.overheads)
                                            + ", room " + juce::String (m.room)
                                      : juce::String ("one mix")) << "\n"
-         << "longest: " << settings.render.maxSeconds << " s\n"
+         << "longest: " << settings.secondsFor (zone) << " s\n"
          << "rate: " << settings.render.sampleRate << "\n"
          << "plugin: " << pluginName << "\n";
     return text;
@@ -113,8 +137,9 @@ std::vector<ZoneJob> jobsFor (const KitMap& map, const BatchRecorder::Settings& 
         {
             ZoneJob j;
             j.zone = map.zones[i];
-            j.velocities = BatchRecorder::velocities (map.hitsFor (i, settings.hitsPerZone, settings.fitMimicLimits, settings.stockLimits),
-                                                      settings.softestVelocity, settings.hardestVelocity);
+            j.velocities = BatchRecorder::velocities (map.hitsFor (i, settings.hitsFor (j.zone), settings.fitMimicLimits,
+                                                                   settings.stockLimits),
+                                                      settings.softestFor (j.zone), settings.hardestFor (j.zone));
             j.folder = BatchRecorder::fileFor (root, map.kitName, j.zone, 1, 1).getParentDirectory();
             j.info = BatchRecorder::zoneInfo (j.zone, j.velocities, settings, pluginName);
             jobs.push_back (std::move (j));
@@ -217,6 +242,7 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
                 continue;
             }
 
+            renderer.setMaxSeconds (settings.secondsFor (zone));
             auto hit = renderer.renderHit (zone.note, vels[i], zone.cc4);
             ++progress.done;
             if (hit.getNumSamples() == 0)

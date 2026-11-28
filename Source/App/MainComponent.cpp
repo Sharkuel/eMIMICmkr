@@ -186,6 +186,7 @@ MainComponent::MainComponent()
     settingsOptions.filenameSuffix = ".settings";
     settingsOptions.osxLibrarySubFolder = "Application Support";
     settings = std::make_unique<juce::PropertiesFile> (settingsOptions);
+    pieces = PieceDefaultsEditor::load (*settings);
     if (auto xml = settings->getXmlValue ("knownPlugins"))
         knownPlugins.recreateFromXml (*xml);
     // A plugin that crashed the last scan is named in this file; it goes on the skip list.
@@ -206,6 +207,11 @@ MainComponent::MainComponent()
     addAndMakeVisible (lighter);
     addAndMakeVisible (micsButton);
     micsButton.onClick = [this] { chooseMics(); };
+    addAndMakeVisible (pieceDefaultsButton);
+    pieceDefaultsButton.onClick = [this] { showPieceDefaults(); };
+    pieceDefaultsButton.setTooltip ("Sets defaults for each kind of piece (kick, snare, toms, hi-hat, ride, crashes, "
+                                    "percussion): hits, velocities and length to record, how long hits are kept in "
+                                    "the Mimic instrument, and the kit slot's volume, tune and pan.");
     showMics();
     lighter.setToggleState (settings->getBoolValue ("stockLimits", false), juce::dontSendNotification);
     lighter.onClick = [this]
@@ -499,6 +505,8 @@ void MainComponent::resized()
     lighter.setBounds (row);
     row = inside.removeFromTop (buttonH).reduced (0, 1);
     micsButton.setBounds (row.removeFromLeft (188));
+    row.removeFromLeft (6);
+    pieceDefaultsButton.setBounds (row.removeFromLeft (juce::jmin (row.getWidth(), 130)));
     row = inside.removeFromTop (buttonH).reduced (0, 1);
     saveToLabel.setBounds (row.removeFromLeft (60));
     saveToButton.setBounds (row.removeFromRight (80));
@@ -605,6 +613,11 @@ void MainComponent::setUpHelp()
          "and toms with close + room mics, crashes with overheads + room, rides, hi-hats and percussion with all "
          "three. The Mimic's kit mixer then sets each mic's level. The files are 3 to 5 times bigger; the memory "
          "the Mimic preloads for them stays about the same.");
+    add (pieceDefaultsButton, "Piece defaults...",
+         "Opens the defaults for each kind of piece (kick, snare, toms, hi-hat, ride, crashes, percussion): the most "
+         "hits per zone, softest and hardest velocity and longest recording used when its rows are recorded, how "
+         "long its hits are kept when built into Mimic instruments, and the volume, tune and pan its slot gets "
+         "when Build Mimic kit or the Kit editor puts it in a kit. Anything left at its default changes nothing.");
     add (saveToPath, "Save to", "Where recordings go: <this folder>/<kit name>, with the Mimic files in it.");
     add (saveToButton, "Change...", "Picks the folder recordings and Mimic files are saved to.");
     add (auditionButton, "Listen to zone", "Plays the selected row's note through the plugin, at full strength.");
@@ -1478,7 +1491,32 @@ emk::BatchRecorder::Settings MainComponent::recordSettings()
     s.fitMimicLimits = fitLimits.getToggleState();
     s.stockLimits = lighter.getToggleState();
     s.render = renderSettings();
+    s.pieces = pieceDefaults();
     return s;
+}
+
+int MainComponent::maxHitsFor (int row) const
+{
+    if (! juce::isPositiveAndBelow (row, kitMap.zones.size()))
+        return maxHits();
+    emk::BatchRecorder::Settings s;
+    s.hitsPerZone = maxHits();
+    s.pieces = pieces;
+    return juce::jlimit (1, 999, s.hitsFor (kitMap.zones.getReference (row)));
+}
+
+void MainComponent::showPieceDefaults()
+{
+    if (pieceDefaultsWindow == nullptr)
+        pieceDefaultsWindow = std::make_unique<PieceDefaultsWindow> (*settings,
+            [this]
+            {
+                pieces = PieceDefaultsEditor::load (*settings);
+                table.updateContent();
+                table.repaint();
+            },
+            [this] { pieceDefaultsWindow.reset(); });
+    pieceDefaultsWindow->toFront (true);
 }
 
 void MainComponent::showQueue()
@@ -1720,6 +1758,7 @@ juce::String MainComponent::buildMimicFiles (const juce::Array<juce::File>& inpu
     emk::WavToMci::Options options;
     options.stockLimits = light;
     options.mixMics = settings->getBoolValue ("mixMics", false);
+    options.pieces = pieceDefaults();
     w.setProgress (0.0);
     w.setStatusMessage ("Building Mimic instruments");
     outDir.createDirectory();
@@ -1925,7 +1964,7 @@ void MainComponent::buildMimicKitWith (const juce::Array<juce::File>& instrument
         const auto out = emk::MimicKit::kitFile (folder, newKit);
         try
         {
-            const auto report = emk::MimicKit::buildFile (instruments, templateKit, out);
+            const auto report = emk::MimicKit::buildFile (instruments, templateKit, out, pieceDefaults());
             juce::String text = "Built the kit " + out.getFullPathName() + ":";
             for (const auto& [slot, instrument] : report.placed)
                 text << " " << slot << " = " << instrument << ";";
@@ -2399,7 +2438,7 @@ juce::Component* MainComponent::refreshComponentForCell (int row, int column, bo
         delete existing;
         cell = new EditableCell();
     }
-    const int hits = ! zone.enabled ? 0 : kitMap.hitsFor (row, maxHits(), fitLimits.getToggleState(), lighter.getToggleState());
+    const int hits = ! zone.enabled ? 0 : kitMap.hitsFor (row, maxHitsFor (row), fitLimits.getToggleState(), lighter.getToggleState());
     // Empty name and library cells show, greyed, what the Mimic will get instead.
     const auto shownName = zone.name.isNotEmpty() ? zone.name
                                                   : emk::BatchRecorder::safeName (kitMap.kitName + " " + zone.piece);
@@ -2449,7 +2488,7 @@ juce::Component* MainComponent::refreshComponentForCell (int row, int column, bo
         if (column == colHits)
         {
             const int wanted = text.getIntValue();
-            const int set = kitMap.setHits (row, juce::jmin (wanted, maxHits()), fitLimits.getToggleState(),
+            const int set = kitMap.setHits (row, juce::jmin (wanted, maxHitsFor (row)), fitLimits.getToggleState(),
                                                 lighter.getToggleState());
             if (wanted > 0 && set < wanted)
                 setStatus (z.piece + " " + z.label + " can have " + juce::String (set) + " hits: the Mimic's limit "

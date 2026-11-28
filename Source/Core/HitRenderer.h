@@ -37,6 +37,10 @@ public:
         at the first sound. cc4 >= 0 sets the hi-hat pedal (MIDI CC4) and lets the plugin settle first. */
     juce::AudioBuffer<float> renderHit (int note, int velocity, int cc4 = -1);
 
+    /** The longest the next hits are recorded for, in place of Settings::maxSeconds; waiting
+        for the hit before to ring out still takes up to Settings::maxSeconds. 0 = that again. */
+    void setMaxSeconds (double seconds) { hitSeconds = seconds; }
+
     /** The mono mix of a five-channel mic hit (close + OH average + room average), as the
         plugin's own main output sums them; a mono hit as it is. */
     static juce::AudioBuffer<float> mixDown (const juce::AudioBuffer<float>&);
@@ -54,5 +58,6 @@ private:
     juce::AudioPluginInstance& plugin;
     Settings settings;
     int lastCc4 = -1;   // the pedal is only moved when a hit needs a different position
+    double hitSeconds = 0;   // setMaxSeconds
 };
 } // namespace emk
