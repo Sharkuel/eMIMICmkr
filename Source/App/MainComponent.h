@@ -8,7 +8,7 @@
 #include "ScreenTools.h"
 #include "IconButton.h"
 #include "KitEditor.h"
-#include "PieceDefaultsEditor.h"
+#include "SettingsWindow.h"
 #include <BinaryData.h>
 #include <map>
 #include <set>
@@ -63,7 +63,7 @@ private:
     void showHelp (bool on);
     void explainAt (juce::Point<int>);
     juce::String buildMimicFiles (const juce::Array<juce::File>& inputs, const juce::File& outDir, bool lighter,
-                                  juce::ThreadWithProgressWindow&, const juce::File& sendTo = {});
+                                  juce::ThreadWithProgressWindow&, const juce::File& sendTo = {}, bool* allBuilt = nullptr);
     juce::File mimicDrive() const;
     void rememberMimicDrive (const juce::File&);
     void setLive (bool on);
@@ -128,11 +128,15 @@ private:
     std::unique_ptr<KitEditorWindow> kitEditor;
     void showKitEditor();
     // Defaults per kind of piece (kick, snare, toms...): recording, instrument length, kit slot.
-    juce::TextButton pieceDefaultsButton { "Piece defaults..." };
-    std::unique_ptr<PieceDefaultsWindow> pieceDefaultsWindow;
-    void showPieceDefaults();
-    emk::PieceDefaults pieceDefaults() const { return pieces; }
-    emk::PieceDefaults pieces;        // as saved in settings, read again after each change
+    // Settings: defaults per kind of piece, and where Mimic files go and how they're named.
+    juce::TextButton settingsButton { "Settings..." };
+    std::unique_ptr<SettingsWindow> settingsWindow;
+    void showSettings();
+    juce::File mimicFolderFor (const juce::File& saveTo, const juce::String& kit) const;
+    /** After a recorded kit converted: removes its WAV hits when the setting says so and every piece built. */
+    juce::String afterConverting (const juce::File& kitFolder, const juce::File& outDir, bool allBuilt);
+    emk::PieceDefaults pieceDefaults() const { return pieceSettings; }
+    emk::PieceDefaults pieceSettings;        // as saved in settings, read again after each change
     int maxHitsFor (int row) const;   // Most hits per zone, or the row's piece defaults
     juce::ToggleButton allButton { "All" }, noneButton { "None" };   // ticked while every row / no row is ticked
     void showSelection();

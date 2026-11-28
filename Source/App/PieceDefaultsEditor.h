@@ -45,14 +45,3 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PieceDefaultsEditor)
 };
-
-/** The Piece defaults page in its own window. */
-class PieceDefaultsWindow : public juce::DocumentWindow
-{
-public:
-    PieceDefaultsWindow (juce::PropertiesFile& settings, std::function<void()> onChange, std::function<void()> onClosed);
-    void closeButtonPressed() override { closed(); }
-
-private:
-    std::function<void()> closed;
-};

@@ -199,14 +199,21 @@ first 32768 values), so the memory a kit needs stays about the same. Not tried y
    rows; **Record everything again** starts over. eMIMICmkr can't hear a change made inside the plugin
    (another kit piece on the same note, a mic or an effect), so after one of those record everything
    again. Either way, a zone's old hits that the new recording doesn't make are removed.
-   **Piece defaults...** (next to Mics) sets defaults for each kind of piece: kick, snare, toms, hi-hat,
-   ride, crashes (with splashes and chinas) and percussion. Each has its own **most hits per zone** (in place of
-   the main one), **softest** and **hardest velocity**, and **longest recording**; how long its hits are kept
-   in the Mimic instrument (**longest hit kept**, in place of the Pearl-like lengths: kick 2.5 s, snare 3 s,
-   toms 5 s, cymbals 16 s, rides 20 s); and the **volume**, **tune** and **pan** its slot starts with when
-   Build Mimic kit or the Kit editor puts that kind of instrument in a kit (an empty slot only: a slot that
-   already holds something keeps its mixer settings). A piece with settings of its own is marked * in the
-   list; anything left at its default (double-click a fader) changes nothing. The Hits column follows them.
+   **Settings...** (next to Mics) has two pages. **Kit pieces** sets defaults for each kind of piece: kick,
+   snare, toms, hi-hat, ride, crashes (with splashes and chinas) and percussion. Each has its own **most hits per
+   zone** (in place of the main one), **softest** and **hardest velocity**, and **longest recording**; how long its
+   hits are kept in the Mimic instrument (**longest hit kept**, in place of the Pearl-like lengths: kick 2.5 s,
+   snare 3 s, toms 5 s, cymbals 16 s, rides 20 s); and the **volume**, **tune** and **pan** its slot starts with
+   when Build Mimic kit or the Kit editor puts that kind of instrument in a kit (an empty slot only: a slot that
+   already holds something keeps its mixer settings). A piece with settings of its own is marked * in the list;
+   anything left at its default (double-click a fader) changes nothing. The Hits column follows them.
+   **Files and folders** sets where Convert puts a recorded kit's Mimic files (the kit's folder,
+   `<Save to>/<kit>/Mimic`, by default; or one Mimic folder, `<Save to>/Mimic/<kit>`; or every kit together in
+   `<Save to>/Mimic`), how instrument names are written on the Mimic and in the .mci file names (as typed, UPPER,
+   lower or Title Case; the library name before or after it; shortened to a number of characters, the name giving
+   way before the library, and two names that come out the same numbered 2, 3...), and whether a recorded kit's WAV
+   hits are deleted once all its Mimic files built (off by default; Convert WAV folder never deletes anything, and a
+   kit without its hits can't be finished with Record what's missing).
 5. When the recording ends, the app asks whether to convert the WAV files to Mimic instruments now.
    **Convert** builds them into `<Save to folder>/<kit name>/Mimic/` and opens that folder;
    **Choose folder...** builds them anywhere else, such as a USB stick for the Mimic (remembered for next time);

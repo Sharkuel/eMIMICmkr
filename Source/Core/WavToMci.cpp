@@ -1324,12 +1324,16 @@ WavToMci::Report WavToMci::run (const juce::Array<juce::File>& inputs, const juc
     }
 
     const double numPieces = (double) pieces.size();
+    juce::StringArray usedNames;
     for (size_t p = 0; p < pieces.size(); ++p)
     {
         const auto& piece = pieces[p];
         const auto info = pieceInfo (piece, src);
-        const auto name = options.name.isNotEmpty() && pieces.size() == 1 ? options.name
-                        : info.name.isNotEmpty() ? info.name : pieceTitle (piece, src);
+        auto name = options.name.isNotEmpty() && pieces.size() == 1 ? options.name
+                  : info.name.isNotEmpty() ? info.name : pieceTitle (piece, src);
+        // Styled names can meet (two long names shortened alike): the later one gets " 2".
+        if (! options.names.isPlain())
+            name = NameStyle::unique (options.names.apply (name, info.library), usedNames, options.names.maxLength);
         juce::StringArray counts;
         int hits = 0;
         for (const auto& [zone, zoneHits] : piece.zones)
