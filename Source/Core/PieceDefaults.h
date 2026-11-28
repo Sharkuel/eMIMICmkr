@@ -22,6 +22,7 @@ struct PieceDefaults
         int softest = 1;           // softest velocity recorded (1-127)
         int hardest = 127;         // hardest velocity recorded (1-127)
         double recordSeconds = 0;  // longest a hit is recorded for; 0 = HitRenderer's 30 s
+        int hatOpenings = 0;       // hi-hat only: pedal positions recorded per playing area, 2-5; 0 = the map's own (5)
         // Mimic instrument
         double keepSeconds = 0;    // longest hit kept in the .mci; 0 = Pearl-like length (WavToMci::maxSeconds)
         // Kit slot: applied when a piece goes in an empty slot or a kit is built

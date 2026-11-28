@@ -127,7 +127,7 @@ FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
     maxLength.onValueChange = [this] { store(); };
     deleteWavs.onClick = [this] { store(); };
     showExamples();
-    setSize (760, 520);
+    setSize (760, 548);
 }
 
 void FileSettingsEditor::store()
@@ -159,38 +159,48 @@ void FileSettingsEditor::paint (juce::Graphics& g)
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
 }
 
+namespace
+{
+constexpr int gap = 10, rowH = 28, frameTop = 22, frameSide = 10;
+
+/** Lays out a group box of `rows` rows at the top of area; returns the space inside it. */
+juce::Rectangle<int> groupBox (juce::Rectangle<int>& area, juce::GroupComponent& g, int rows)
+{
+    const auto frame = area.removeFromTop (frameTop + rows * rowH + 8);
+    g.setBounds (frame);
+    area.removeFromTop (6);
+    return frame.withTrimmedTop (frameTop).reduced (frameSide, 0);
+}
+
+juce::Rectangle<int> nextRow (juce::Rectangle<int>& inside)
+{
+    return inside.removeFromTop (rowH).reduced (0, 2);
+}
+} // namespace
+
 void FileSettingsEditor::resized()
 {
-    constexpr int gap = 10, rowH = 28, frameTop = 22, frameSide = 10;
     auto area = getLocalBounds().reduced (gap);
-    auto group = [&] (juce::GroupComponent& g, int rows)
-    {
-        auto frame = area.removeFromTop (frameTop + rows * rowH + 8);
-        g.setBounds (frame);
-        area.removeFromTop (6);
-        return frame.withTrimmedTop (frameTop).reduced (frameSide, 0);
-    };
-    auto row = [] (juce::Rectangle<int>& in) { return in.removeFromTop (rowH).reduced (0, 2); };
 
-    auto in = group (folderGroup, 2);
-    auto r = row (in);
+    auto box = groupBox (area, folderGroup, 2);
+    auto r = nextRow (box);
     layoutLabel.setBounds (r.removeFromLeft (130));
-    layoutChoice.setBounds (r.removeFromLeft (juce::jmin (r.getWidth(), 380)));
-    layoutExample.setBounds (row (in).withTrimmedLeft (130));
+    layoutChoice.setBounds (r.removeFromLeft (std::min (r.getWidth(), 380)));
+    layoutExample.setBounds (nextRow (box).withTrimmedLeft (130));
 
-    in = group (namesGroup, 5);
-    r = row (in);
+    box = groupBox (area, namesGroup, 5);
+    r = nextRow (box);
     caseLabel.setBounds (r.removeFromLeft (130));
-    caseChoice.setBounds (r.removeFromLeft (juce::jmin (r.getWidth(), 220)));
-    r = row (in);
+    caseChoice.setBounds (r.removeFromLeft (std::min (r.getWidth(), 220)));
+    r = nextRow (box);
     libraryLabel.setBounds (r.removeFromLeft (130));
-    libraryChoice.setBounds (r.removeFromLeft (juce::jmin (r.getWidth(), 220)));
-    r = row (in);
+    libraryChoice.setBounds (r.removeFromLeft (std::min (r.getWidth(), 220)));
+    r = nextRow (box);
     lengthLabel.setBounds (r.removeFromLeft (130));
     maxLength.setBounds (r);
-    nameExample.setBounds (in.removeFromTop (2 * rowH));
+    nameExample.setBounds (box.removeFromTop (2 * rowH));
 
-    in = group (afterGroup, 3);
-    deleteWavs.setBounds (row (in));
-    deleteNote.setBounds (in.withTrimmedLeft (26));
+    box = groupBox (area, afterGroup, 3);
+    deleteWavs.setBounds (nextRow (box));
+    deleteNote.setBounds (box.withTrimmedLeft (26));
 }

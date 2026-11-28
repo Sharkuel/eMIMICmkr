@@ -189,6 +189,71 @@ int KitMap::setHits (int index, int count, bool fitLimits, bool stockLimits)
     return zone.hits = juce::jlimit (1, juce::jmax (1, cellsFor (*this, zone, stockLimits) - othersTaken), count);
 }
 
+int KitMap::setHatOpenings (int count)
+{
+    count = juce::jlimit (2, 5, count);
+    auto split = [] (const KitZone& z, juce::String& area, juce::String& level)
+    {
+        const auto words = juce::StringArray::fromTokens (z.label.toUpperCase(), " ", "");
+        if (words.size() != 3 || ! isHat (familyOf (words[0])) || z.cc4 < 0)
+            return false;
+        level = words[2];
+        const bool step = level == "CLOSED" || (level.startsWith ("OPEN") && level.length() > 4
+                                                && level.substring (4).containsOnly ("0123456789"));
+        area = words[0] + " " + words[1];
+        return step && words[1] != "PEDAL" && words[1] != "FOOT";
+    };
+    struct Area
+    {
+        juce::String piece, area;
+        juce::Array<int> rows;
+    };
+    std::vector<Area> areas;
+    for (int i = 0; i < zones.size(); ++i)
+    {
+        juce::String area, level;
+        if (! split (zones.getReference (i), area, level))
+            continue;
+        const auto& piece = zones.getReference (i).piece;
+        auto it = std::find_if (areas.begin(), areas.end(), [&] (const Area& a) { return a.piece == piece && a.area == area; });
+        if (it == areas.end())
+            it = areas.insert (areas.end(), Area { piece, area, {} });
+        it->rows.add (i);
+    }
+
+    int changed = 0;
+    // From the last area back, so the row numbers of the areas before stay right.
+    for (auto a = areas.rbegin(); a != areas.rend(); ++a)
+    {
+        const auto& rows = a->rows;
+        bool oneNote = true, ticked = false;
+        for (auto r : rows)
+        {
+            oneNote = oneNote && zones.getReference (r).note == zones.getReference (rows[0]).note;
+            ticked = ticked || zones.getReference (r).enabled;
+        }
+        // Only an area whose rows sit together can be rewritten in place.
+        if (! oneNote || rows.size() == count || rows.getLast() - rows[0] + 1 != rows.size())
+            continue;
+        auto templ = zones.getReference (rows[0]);
+        templ.enabled = ticked;
+        templ.hits = 0;
+        const auto label = a->area + " ";
+        zones.removeRange (rows[0], rows.size());
+        for (int k = 0; k < count; ++k)
+        {
+            auto z = templ;
+            z.label = label + (k == 0 ? juce::String ("CLOSED") : "OPEN" + juce::String (k));
+            // Five steps keep the e-drum map's own positions (127, 96, 64, 32, 0).
+            z.cc4 = count == 5 ? std::data (hatSteps)[k].second
+                               : juce::roundToInt (127.0 * (count - 1 - k) / (count - 1));
+            zones.insert (rows[0] + k, z);
+        }
+        ++changed;
+    }
+    return changed;
+}
+
 std::pair<juce::String, juce::String> KitMap::guessFromName (const juce::String& noteName)
 {
     const auto n = " " + noteName.toLowerCase().replaceCharacters ("-_/()[].,", "         ") + " ";

@@ -206,7 +206,11 @@ first 32768 values), so the memory a kit needs stays about the same. Not tried y
    snare 3 s, toms 5 s, cymbals 16 s, rides 20 s); and the **volume**, **tune** and **pan** its slot starts with
    when Build Mimic kit or the Kit editor puts that kind of instrument in a kit (an empty slot only: a slot that
    already holds something keeps its mixer settings). A piece with settings of its own is marked * in the list;
-   anything left at its default (double-click a fader) changes nothing. The Hits column follows them.
+   anything left at its default (double-click a fader) changes nothing. The Hits column follows them. The
+   Hi-hat page also sets **pedal openings**: how many CC4 positions each hat area (bow, edge, bell) is recorded at,
+   2 to 5 (default 5). The table's hat rows change to match (with 3: CLOSED 127, OPEN1 64, OPEN2 0), and the
+   converter shares them out over the Mimic's five steps (closed, closed, half, open, open) instead of repeating the
+   most open. Hats whose openings are notes of their own (ML Drums) keep their rows.
    **Files and folders** sets where Convert puts a recorded kit's Mimic files (the kit's folder,
    `<Save to>/<kit>/Mimic`, by default; or one Mimic folder, `<Save to>/Mimic/<kit>`; or every kit together in
    `<Save to>/Mimic`), how instrument names are written on the Mimic and in the .mci file names (as typed, UPPER,

@@ -169,6 +169,14 @@ public:
         still give it so its other ticked zones keep at least one hit each. Returns the count set. */
     int setHits (int index, int count, bool fitLimits = true, bool stockLimits = false);
 
+    /** Records each hi-hat playing area (HATS BOW, HATS EDGE, HATS BELL...) at count pedal
+        positions (2-5), evenly from closed (CC4 127) to open (0), labelled CLOSED, OPEN1...:
+        only areas whose rows all use the pedal (CC4) on one note; areas whose openings are notes
+        of their own (ML Drums) are left as they are. An area keeps its note, plugin names and
+        drum, and is ticked if any of its rows was; an area already at count is untouched.
+        Returns how many areas changed. */
+    int setHatOpenings (int count);
+
     /** Guesses the piece and zone label from a plugin's note name, e.g. "Ride 1 Bell" ->
         { "Ride", "RIDE1 BELL" }. Empty when the name isn't recognised. */
     static std::pair<juce::String, juce::String> guessFromName (const juce::String& noteName);

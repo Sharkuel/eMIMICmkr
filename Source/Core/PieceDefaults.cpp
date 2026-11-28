@@ -5,7 +5,7 @@ namespace emk
 bool PieceDefaults::Settings::operator== (const Settings& o) const
 {
     using juce::exactlyEqual;
-    return hits == o.hits && softest == o.softest && hardest == o.hardest && exactlyEqual (recordSeconds, o.recordSeconds)
+    return hits == o.hits && hatOpenings == o.hatOpenings && softest == o.softest && hardest == o.hardest && exactlyEqual (recordSeconds, o.recordSeconds)
            && exactlyEqual (keepSeconds, o.keepSeconds) && exactlyEqual (volume, o.volume) && exactlyEqual (tune, o.tune)
            && exactlyEqual (pan, o.pan);
 }
@@ -97,6 +97,7 @@ juce::ValueTree PieceDefaults::toValueTree() const
         juce::ValueTree v ("TYPE");
         v.setProperty ("id", typeIds[t], nullptr);
         if (s.hits != neutral.hits)                 v.setProperty ("hits", s.hits, nullptr);
+        if (s.hatOpenings != neutral.hatOpenings)   v.setProperty ("hatOpenings", s.hatOpenings, nullptr);
         if (s.softest != neutral.softest)           v.setProperty ("softest", s.softest, nullptr);
         if (s.hardest != neutral.hardest)           v.setProperty ("hardest", s.hardest, nullptr);
         if (! juce::exactlyEqual (s.recordSeconds, neutral.recordSeconds)) v.setProperty ("recordSeconds", s.recordSeconds, nullptr);
@@ -121,6 +122,8 @@ PieceDefaults PieceDefaults::fromValueTree (const juce::ValueTree& tree)
                 auto& s = d.types[(size_t) t];
                 const Settings n;
                 s.hits = juce::jlimit (0, 999, (int) v.getProperty ("hits", n.hits));
+                s.hatOpenings = (int) v.getProperty ("hatOpenings", n.hatOpenings);
+                s.hatOpenings = s.hatOpenings < 2 || s.hatOpenings > 5 ? 0 : s.hatOpenings;
                 s.softest = juce::jlimit (1, 127, (int) v.getProperty ("softest", n.softest));
                 s.hardest = juce::jlimit (1, 127, (int) v.getProperty ("hardest", n.hardest));
                 s.recordSeconds = juce::jlimit (0.0, 60.0, (double) v.getProperty ("recordSeconds", n.recordSeconds));
