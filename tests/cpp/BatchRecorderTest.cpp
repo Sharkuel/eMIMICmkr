@@ -578,7 +578,9 @@ bool sd3KitReads()
                     && noteOf ("Hi-Hat", "HATS BOW CLOSED") == 8 && noteOf ("Hi-Hat", "HATS BELL OPEN2") == 9
                     && noteOf ("Hi-Hat", "HATS PEDAL CLOSED") == 21
                     && noteOf ("Hi-Hat", "HATS FOOT SPLASH") == 23 && noteOf ("Kick 2", "KICK2") == 35
-                    && noteOf ("Octoban1", "PERC OCTOBAN1 MAIN") == 69 && noteOf ("Octoban1", "PERC OCTOBAN1 SECONDARY") == 4;
+                    && noteOf ("Octoban1", "PERC OCTOBAN1 MAIN") == 69 && noteOf ("Octoban1", "PERC OCTOBAN1 SECONDARY") == 4
+                    // A slot named only "Cymbal6" is a crash by its pads, not percussion.
+                    && noteOf ("Crash 3", "CRASH3 EDGE") == 52 && noteOf ("Crash 3", "CRASH3 BOW") == 108;
     // Names typed for drums come back by their SD3 ID, one piece each.
     auto named = map;
     juce::MemoryBlock png ("\x89PNG\r\n\x1a\nfake", 12);

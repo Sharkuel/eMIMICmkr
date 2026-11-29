@@ -579,15 +579,22 @@ KitMap KitMap::fromSd3 (const juce::String& text, juce::String& error)
             KitMap& map; int from; juce::String id;
             ~TagZones() { for (int z = from; z < map.zones.size(); ++z) map.zones.getReference (z).instrument = id; }
         } tag { m, firstZone, slot.instrument };
-        const auto pos = slot.pos.toLowerCase().retainCharacters ("abcdefghijklmnopqrstuvwxyz");
-        const auto family = pos.startsWith ("kick") ? "kick"
-                          : pos.startsWith ("hat") ? "hats"
-                          : pos.contains ("snare") ? "snare"
-                          : pos.contains ("tom") ? "tom"
-                          : pos.startsWith ("ride") ? "ride"
-                          : pos.startsWith ("crash") ? "crash"
-                          : pos.startsWith ("splash") ? "splash"
-                          : pos.startsWith ("china") ? "china" : "";
+        auto sd3Family = [] (const juce::String& name)
+        {
+            const auto pos = name.toLowerCase().retainCharacters ("abcdefghijklmnopqrstuvwxyz");
+            return pos.startsWith ("kick") ? "kick"
+                 : pos.startsWith ("hat") ? "hats"
+                 : pos.contains ("snare") ? "snare"
+                 : pos.contains ("tom") ? "tom"
+                 : pos.startsWith ("ride") ? "ride"
+                 : pos.startsWith ("crash") ? "crash"
+                 : pos.startsWith ("splash") ? "splash"
+                 : pos.startsWith ("china") ? "china" : "";
+        };
+        auto family = sd3Family (slot.pos);
+        // Some kits name the slot only "Cymbal1"; its pads still say what it is (crash1, crash1RT).
+        if (juce::String (family).isEmpty() && ! slot.pads.empty())
+            family = sd3Family (slot.pads.front().first.initialSectionContainingOnly ("abcdefghijklmnopqrstuvwxyz"));
         if (juce::String (family).isEmpty())
         {
             // Octobans, cowbells, chimes...: a Mimic percussion instrument, whose four zones take

@@ -145,3 +145,11 @@ pos "Octoban1"
 drum "OC01_01"  "Sticks" 1
 alias oct1R 69
 alias oct1FX 4
+instbox 92 {
+xpad 0 SL-DRUMFACTORYARCADES {
+pos "Cymbal6"
+drum "CR01_06"  "Sticks" 1
+alias crash6M 54
+alias crash6 52
+alias crash6RT 108
+alias crash6RD 111
