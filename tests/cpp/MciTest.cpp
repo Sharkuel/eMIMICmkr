@@ -437,16 +437,57 @@ void checkInstrumentEdit()
            "edit: a WAV is added as a round robin");
 
     const auto peakBefore = *std::max_element (edit.zones[0].layers[0].cells[0].samples.begin(), edit.zones[0].layers[0].cells[0].samples.end());
-    edit.changeLevel (0, -6.0206);
-    const auto peakAfter = *std::max_element (edit.zones[0].layers[0].cells[0].samples.begin(), edit.zones[0].layers[0].cells[0].samples.end());
-    check (std::abs (peakAfter * 2 - peakBefore) <= 2, "edit: a zone turned down 6 dB");
-
+    edit.zones[0].gain = -6.0206;
+    const auto turned = mci::readMci (mci::writeMci (edit.save()).getData(), mci::writeMci (edit.save()).getSize());
+    const InstrumentEdit turnedEdit (turned);
+    const auto& turnedCell = turnedEdit.zones[0].layers[0].cells[0].samples;
+    const auto peakAfter = *std::max_element (turnedCell.begin(), turnedCell.end());
+    check (std::abs (peakAfter * 2 - peakBefore) <= 2, "edit: a zone turned down 6 dB when saved");
+    edit.zones[0].gain = 0.0;
     const auto saved = edit.save();
     const auto back = mci::readMci (mci::writeMci (saved).getData(), mci::writeMci (saved).getSize());
     MciPlayer player (back);
     check (player.articulations().size() == 3 && player.hit (2, 100).getNumSamples() > 0 && player.hit (0, 127).getNumSamples() > 0
            && back.getInt ("INST0zonecnt") == 3 && back.getString ("INST0libnam") == "Library A",
            "edit: the saved instrument plays every zone");
+}
+
+/** Auto match: a zone taken from another snare is moved by the pitch and level difference
+    between the two snares' centers. */
+void checkAutoMatch()
+{
+    auto ring = [] (double hz, double level, int length)
+    {
+        mci::Samples s ((size_t) length);
+        for (size_t i = 0; i < s.size(); ++i)
+            s[i] = (int) (level * std::exp (-(double) i / 6000.0) * std::sin (2.0 * juce::MathConstants<double>::pi * hz * (double) i / 44100.0));
+        return s;
+    };
+    auto art = [&] (const char* name, int type, double hz, double level)
+    {
+        mci::Articulation a;
+        a.name = name;
+        a.zoneType = type;
+        a.layers = { { ring (hz, level, 20000), ring (hz, level, 20000) } };
+        return a;
+    };
+    // Both are normalised when built: the other snare's sidestick is half as loud as its center.
+    const auto here = mci::buildInstrument ("Here", "Snare", { art ("Snare Center", 1, 200.0, 1 << 22) }, {});
+    const auto there = mci::buildInstrument ("There", "Snare",
+        { art ("Snare Center", 1, 250.0, 1 << 22), art ("Snare Sidestick", 4, 600.0, 1 << 21) }, {});
+    InstrumentEdit edit (here);
+    const InstrumentEdit from (there);
+    const auto h = edit.measure (0), t = from.measure (0);
+    check (std::abs (h.pitchHz - 200.0) < 2.0 && std::abs (t.pitchHz - 250.0) < 2.0, "edit: a drum's pitch is measured");
+    edit.copyZone (from, 1);
+    const auto how = edit.autoMatch (1, from);
+    const double wantPitch = 12.0 * std::log2 (200.0 / 250.0);
+    check (std::abs (edit.zones[1].pitch - wantPitch) < 0.1
+           && how.startsWith ("Matched Snare Sidestick through Snare Center"), "edit: auto match sets pitch and gain");
+    const auto saved = InstrumentEdit (edit.save());
+    const auto side = saved.measure (1), before = from.measure (1);
+    check (std::abs (side.pitchHz - 600.0 * 200.0 / 250.0) < 8.0, "edit: the saved zone is retuned");
+    check (std::abs ((side.levelDb - h.levelDb) - (before.levelDb - t.levelDb)) < 0.5, "edit: the saved zone sits as it did");
 }
 
 void checkPieceDefaults()
@@ -781,6 +822,7 @@ int main (int argc, char** argv)
         checkKits();
         checkPieceDefaults();
         checkInstrumentEdit();
+        checkAutoMatch();
         checkNameStyle();
     }
     catch (const std::exception& e)

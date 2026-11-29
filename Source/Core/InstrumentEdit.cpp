@@ -172,9 +172,11 @@ mci::MciFile InstrumentEdit::save() const
             for (size_t r = 0; r < layer.cells.size(); ++r)
             {
                 idx.push_back ((int) stored.size());
-                stored.push_back (layer.cells[r].samples);
-                envelopes.push_back (layer.cells[r].envelope);
-                volumes.push_back (layer.cells[r].volume);
+                const bool plain = juce::exactlyEqual (zone.pitch, 0.0) && juce::exactlyEqual (zone.gain, 0.0);
+                const auto cell = plain ? layer.cells[r] : adjusted (layer.cells[r], zone.pitch, zone.gain);
+                stored.push_back (cell.samples);
+                envelopes.push_back (cell.envelope);
+                volumes.push_back (cell.volume);
                 roundRobin.push_back ((int) r);
                 channels.push_back (numChannels);
             }
@@ -314,22 +316,15 @@ void InstrumentEdit::removeCell (int zone, int layer, int cell)
         layers.front().meta["minvel"] = mci::Value::ofInt (1);
 }
 
-void InstrumentEdit::changeLevel (int zone, double decibels)
-{
-    const double gain = juce::Decibels::decibelsToGain (decibels, -200.0);
-    for (auto& layer : zones.at ((size_t) zone).layers)
-        for (auto& cell : layer.cells)
-        {
-            for (auto& v : cell.samples)
-                v = (int) juce::jlimit ((double) -mci::fullScale, (double) mci::fullScale, std::round (v * gain));
-            cell.envelope = envelopeOf (cell.samples);
-        }
-}
-
 juce::AudioBuffer<float> InstrumentEdit::preview (int zone, int layer, int cell) const
 {
-    const auto& l = zones.at ((size_t) zone).layers.at ((size_t) layer);
-    const auto& c = l.cells.at ((size_t) cell);
+    const auto& z = zones.at ((size_t) zone);
+    const auto& l = z.layers.at ((size_t) layer);
+    return play (adjusted (l.cells.at ((size_t) cell), z.pitch, z.gain), l);
+}
+
+juce::AudioBuffer<float> InstrumentEdit::play (const Cell& c, const Layer& l) const
+{
     const auto top = l.meta.find ("maxvol");
     const float gain = c.volume * (top != l.meta.end() ? top->second.f : 1.0f) / 8388608.0f;
     size_t width = 0;
@@ -357,5 +352,156 @@ juce::AudioBuffer<float> InstrumentEdit::preview (int zone, int layer, int cell)
         out.setSample (1, i, right * gain);
     }
     return out;
+}
+
+InstrumentEdit::Cell InstrumentEdit::adjusted (const Cell& cell, double pitch, double gain) const
+{
+    if (juce::exactlyEqual (pitch, 0.0) && juce::exactlyEqual (gain, 0.0))
+        return cell;
+    const auto nchn = (size_t) std::max (1, numChannels);
+    const int frames = (int) (cell.samples.size() / nchn);
+    const double speed = std::pow (2.0, pitch / 12.0);
+    const int outFrames = juce::jmax (1, (int) std::floor (frames / speed));
+    const double g = juce::Decibels::decibelsToGain (gain, -200.0);
+    Cell out = cell;
+    out.samples.assign ((size_t) outFrames * nchn, 0);
+    std::vector<float> in ((size_t) frames + 8, 0.0f), res ((size_t) outFrames);
+    for (size_t ch = 0; ch < nchn; ++ch)
+    {
+        for (int i = 0; i < frames; ++i)
+            in[(size_t) i] = (float) cell.samples[(size_t) i * nchn + ch];
+        if (juce::exactlyEqual (pitch, 0.0))
+            std::copy (in.begin(), in.begin() + outFrames, res.begin());
+        else
+        {
+            juce::LagrangeInterpolator resampler;
+            resampler.process (speed, in.data(), res.data(), outFrames, (int) in.size(), 0);
+        }
+        for (int i = 0; i < outFrames; ++i)
+            out.samples[(size_t) i * nchn + ch]
+                = (int) juce::jlimit ((double) -mci::fullScale, (double) mci::fullScale, std::round (res[(size_t) i] * g));
+    }
+    out.envelope = envelopeOf (out.samples);
+    return out;
+}
+
+double InstrumentEdit::pitchOf (const Cell& cell) const
+{
+    // The first channel from just after the hit's peak, 8192 frames, by normalised
+    // autocorrelation (the first lag past the start of the curve that comes back highest),
+    // looked for between 50 and 600 Hz, where drum heads ring.
+    const auto nchn = (size_t) std::max (1, numChannels);
+    std::vector<double> x;
+    for (size_t i = 0; i < cell.samples.size(); i += nchn)
+        x.push_back (cell.samples[i]);
+    const auto peak = (size_t) std::distance (x.begin(), std::max_element (x.begin(), x.end(), [] (double a, double b)
+                                                                            { return std::abs (a) < std::abs (b); }));
+    const size_t start = peak + 441, n = 8192;   // 10 ms past the peak
+    const int minLag = 44100 / 600, maxLag = 44100 / 50;
+    if (x.size() < start + n + (size_t) maxLag)
+        return 0.0;
+    std::vector<double> nsdf ((size_t) maxLag + 1, 0.0);
+    for (int lag = minLag / 2; lag <= maxLag; ++lag)
+    {
+        double acf = 0.0, energy = 0.0;
+        for (size_t i = start; i < start + n; ++i)
+        {
+            acf += x[i] * x[i + (size_t) lag];
+            energy += x[i] * x[i] + x[i + (size_t) lag] * x[i + (size_t) lag];
+        }
+        nsdf[(size_t) lag] = energy > 0.0 ? 2.0 * acf / energy : 0.0;
+    }
+    int lag = minLag / 2;
+    while (lag <= maxLag && nsdf[(size_t) lag] > 0.0)   // past the start of the curve
+        ++lag;
+    int best = -1;
+    for (; lag <= maxLag; ++lag)
+        if (lag >= minLag && (best < 0 || nsdf[(size_t) lag] > nsdf[(size_t) best]))
+            best = lag;
+    if (best < 0 || nsdf[(size_t) best] < 0.3)
+        return 0.0;
+    // Between samples: a parabola through the peak and its neighbours.
+    double at = best;
+    if (best > minLag && best < maxLag)
+    {
+        const double a = nsdf[(size_t) best - 1], b = nsdf[(size_t) best], c = nsdf[(size_t) best + 1];
+        if (const double d = a - 2.0 * b + c; d < 0.0)
+            at += 0.5 * (a - c) / d;
+    }
+    return 44100.0 / at;
+}
+
+InstrumentEdit::Measure InstrumentEdit::measure (int zone) const
+{
+    return measure (zone, 0.0);
+}
+
+InstrumentEdit::Measure InstrumentEdit::measure (int zone, double pitch) const
+{
+    Measure m;
+    const auto& z = zones.at ((size_t) zone);
+    if (z.layers.empty())
+        return m;
+    const auto& top = z.layers.back();
+    double sum = 0.0;
+    std::vector<double> pitches;
+    for (const auto& c : top.cells)
+    {
+        const auto cell = adjusted (c, pitch, 0.0);
+        const auto played = play (cell, top);   // as played: svol and the layer's top volume
+        const int n = juce::jmin (played.getNumSamples(), 11025);
+        sum += juce::square ((double) played.getRMSLevel (0, 0, n)) + juce::square ((double) played.getRMSLevel (1, 0, n));
+        if (const auto hz = pitchOf (cell); hz > 0.0)
+            pitches.push_back (hz);
+    }
+    if (sum > 0.0)
+        m.levelDb = juce::Decibels::gainToDecibels (std::sqrt (sum / (2.0 * (double) top.cells.size())), -200.0);
+    if (! pitches.empty())
+    {
+        std::sort (pitches.begin(), pitches.end());
+        m.pitchHz = pitches[pitches.size() / 2];
+    }
+    return m;
+}
+
+juce::String InstrumentEdit::autoMatch (int zone, const InstrumentEdit& from)
+{
+    // A pad zone both instruments have, other than the one being matched: the center first.
+    auto& z = zones.at ((size_t) zone);
+    std::vector<int> types { 1 };
+    for (const auto& other : zones)
+        if (other.zoneType.has_value())
+            types.push_back (*other.zoneType);
+    for (auto type : types)
+    {
+        int here = -1, there = -1;
+        for (int i = 0; i < (int) zones.size(); ++i)
+            if (i != zone && zones[(size_t) i].zoneType == type && ! zones[(size_t) i].layers.empty())
+                here = i;
+        for (int i = 0; i < (int) from.zones.size(); ++i)
+            if (from.zones[(size_t) i].zoneType == type && ! from.zones[(size_t) i].layers.empty()
+                && from.zones[(size_t) i].name() != z.name())
+                there = i;
+        if (here < 0 || there < 0)
+            continue;
+        const auto a = measure (here), b = from.measure (there);
+        if (a.levelDb <= -199.0 || b.levelDb <= -199.0)
+            continue;
+        juce::String how;
+        if (a.pitchHz > 0.0 && b.pitchHz > 0.0)
+        {
+            z.pitch = juce::jlimit (-12.0, 12.0, 12.0 * std::log2 (a.pitchHz / b.pitchHz));
+            how << "pitch " << juce::String (z.pitch, 2) << " semitones (" << juce::String (b.pitchHz, 0) << " Hz to "
+                << juce::String (a.pitchHz, 0) << " Hz), ";
+        }
+        else
+            how << "no clear pitch to match (pitch left as it was), ";
+        // Retuned, a hit rings longer or shorter: the gain makes up for that too.
+        const auto mine = measure (zone, 0.0), retuned = measure (zone, z.pitch);
+        z.gain = juce::jlimit (-24.0, 24.0, a.levelDb - b.levelDb + mine.levelDb - retuned.levelDb);
+        how << "gain " << juce::String (z.gain, 1) << " dB";
+        return "Matched " + z.name() + " through " + zones[(size_t) here].name() + ": " + how + ".";
+    }
+    return "Can't match " + z.name() + ": the two instruments have no other pad zone in common.";
 }
 } // namespace emk

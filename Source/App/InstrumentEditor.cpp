@@ -56,7 +56,12 @@ public:
             g.drawText (name, head.reduced (6, 0), juce::Justification::centredLeft);
             g.setFont (juce::FontOptions (13.0f));
             g.setColour (juce::Colours::white.withAlpha (0.7f));
-            g.drawText (padZoneName (zone.zoneType) + ", " + juce::String (zone.cellCount()) + " cells",
+            juce::String tuned;
+            if (! juce::exactlyEqual (zone.pitch, 0.0))
+                tuned << (zone.pitch > 0 ? "+" : "") << juce::String (zone.pitch, 2) << " st, ";
+            if (! juce::exactlyEqual (zone.gain, 0.0))
+                tuned << (zone.gain > 0 ? "+" : "") << juce::String (zone.gain, 1) << " dB, ";
+            g.drawText (tuned + padZoneName (zone.zoneType) + ", " + juce::String (zone.cellCount()) + " cells",
                         head.reduced (6, 0), juce::Justification::centredRight);
             y += zoneH;
             if (zone.layers.empty())
@@ -128,7 +133,8 @@ InstrumentEditor::InstrumentEditor (juce::PropertiesFile& s)
     for (auto* c : std::initializer_list<juce::Component*> { &leftGroup, &rightGroup, &openButton, &saveButton, &saveAsButton,
                                                              &openOtherButton, &leftTitle, &rightTitle, &leftView, &rightView,
                                                              &copyZoneButton, &copyCellButton, &wavButton, &removeButton,
-                                                             &downButton, &upButton, &status })
+                                                             &zoneGroup, &zoneName, &pitchLabel, &gainLabel, &pitch, &gain,
+                                                             &matchButton, &resetButton, &status })
         addAndMakeVisible (c);
     leftView.setViewedComponent (leftGrid.get(), false);
     rightView.setViewedComponent (rightGrid.get(), false);
@@ -159,8 +165,47 @@ InstrumentEditor::InstrumentEditor (juce::PropertiesFile& s)
     copyCellButton.onClick = [this] { copyCell(); };
     wavButton.onClick = [this] { addWavs(); };
     removeButton.onClick = [this] { removeCell(); };
-    downButton.onClick = [this] { changeLevel (-1.0); };
-    upButton.onClick = [this] { changeLevel (1.0); };
+    matchButton.onClick = [this] { autoMatch(); };
+    resetButton.onClick = [this]
+    {
+        if (edit == nullptr || leftGrid->pick.zone < 0)
+            return;
+        auto& z = edit->zones[(size_t) leftGrid->pick.zone];
+        z.pitch = z.gain = 0.0;
+        changed();
+        hearZone();
+    };
+    for (auto* sl : { &pitch, &gain })
+    {
+        sl->setSliderStyle (juce::Slider::LinearHorizontal);
+        sl->setTextBoxStyle (juce::Slider::TextBoxBelow, false, 120, 20);
+        sl->setDoubleClickReturnValue (true, 0.0);
+        sl->onDragEnd = [this] { hearZone(); };
+    }
+    pitch.setRange (-12.0, 12.0, 0.01);
+    pitch.textFromValueFunction = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 2) + " st"; };
+    gain.setRange (-24.0, 24.0, 0.1);
+    gain.textFromValueFunction = [] (double v) { return (v > 0.0 ? "+" : "") + juce::String (v, 1) + " dB"; };
+    for (auto* sl : { &pitch, &gain })
+        sl->valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("-+.0123456789").getDoubleValue(); };
+    pitch.onValueChange = [this]
+    {
+        if (edit != nullptr && leftGrid->pick.zone >= 0)
+        {
+            edit->zones[(size_t) leftGrid->pick.zone].pitch = pitch.getValue();
+            changed();
+        }
+    };
+    gain.onValueChange = [this]
+    {
+        if (edit != nullptr && leftGrid->pick.zone >= 0)
+        {
+            edit->zones[(size_t) leftGrid->pick.zone].gain = gain.getValue();
+            changed();
+        }
+    };
+    zoneName.setJustificationType (juce::Justification::centred);
+    zoneName.setMinimumHorizontalScale (0.6f);
 
     openButton.setTooltip ("Opens the Mimic instrument (.mci) to edit.");
     openOtherButton.setTooltip ("Opens another instrument to take zones and cells from, such as a similar drum from "
@@ -174,10 +219,13 @@ InstrumentEditor::InstrumentEditor (juce::PropertiesFile& s)
                                "robin (16 at most). Pick a cell on the left to choose its layer.");
     wavButton.setTooltip ("Adds WAV hits (44.1 kHz) to the picked layer as round robins, as recorded.");
     removeButton.setTooltip ("Takes the picked cell out. A layer left empty goes.");
-    downButton.setTooltip ("Turns every cell of the picked zone down 1 dB, to sit a zone taken from another "
-                           "instrument at this one's level.");
-    upButton.setTooltip ("Turns every cell of the picked zone up 1 dB.");
-
+    pitch.setTooltip ("Tunes every cell of the picked zone, in semitones (1/100 steps), by resampling: up is also "
+                      "shorter, as the Mimic's own tune knob. Double-click: 0. Release the fader to hear it.");
+    gain.setTooltip ("Turns the picked zone up or down. Double-click: 0. Release the fader to hear it.");
+    matchButton.setTooltip ("Sets pitch and gain for you, so a zone taken from the instrument open on the right sits "
+                            "here as it sat there: both instruments' centers (or another pad zone they share) are "
+                            "measured, and the zone moves by the difference in pitch and loudness.");
+    resetButton.setTooltip ("Puts the zone's pitch and gain back to 0.");
     refresh();
     setSize (1000, 640);
 }
@@ -199,7 +247,7 @@ void InstrumentEditor::resized()
     status.setBounds (area.removeFromBottom (24));
     area.removeFromBottom (6);
 
-    auto middle = area.withSizeKeepingCentre (130, area.getHeight());
+    auto middle = area.withSizeKeepingCentre (180, area.getHeight());
     auto left = area.removeFromLeft (middle.getX() - area.getX() - gap);
     auto right = area.removeFromRight (area.getRight() - middle.getRight() - gap);
 
@@ -225,9 +273,21 @@ void InstrumentEditor::resized()
     auto buttons = middle.withTrimmedTop (frameTop + buttonH + 34);
     for (auto* b : { &copyZoneButton, &copyCellButton })
         b->setBounds (buttons.removeFromTop (buttonH + 4).reduced (0, 2));
-    buttons.removeFromTop (24);
-    for (auto* b : { &wavButton, &removeButton, &downButton, &upButton })
+    buttons.removeFromTop (16);
+    for (auto* b : { &wavButton, &removeButton })
         b->setBounds (buttons.removeFromTop (buttonH + 4).reduced (0, 2));
+    buttons.removeFromTop (16);
+    auto box = buttons.removeFromTop (frameTop + 24 + 2 * (20 + 44) + 2 * (buttonH + 4) + 10);
+    zoneGroup.setBounds (box);
+    box = box.withTrimmedTop (frameTop).reduced (8, 0);
+    zoneName.setBounds (box.removeFromTop (24));
+    for (auto [label, slider] : { std::pair<juce::Label*, juce::Slider*> { &pitchLabel, &pitch }, { &gainLabel, &gain } })
+    {
+        label->setBounds (box.removeFromTop (20));
+        slider->setBounds (box.removeFromTop (44));
+    }
+    matchButton.setBounds (box.removeFromTop (buttonH + 4).reduced (0, 2));
+    resetButton.setBounds (box.removeFromTop (buttonH + 4).reduced (0, 2));
 }
 
 juce::File InstrumentEditor::startFolder() const
@@ -326,9 +386,14 @@ void InstrumentEditor::copyZone()
     try
     {
         const auto done = edit->copyZone (*source, rightGrid->pick.zone);
+        // The copied zone is picked, ready to match.
+        const auto type = source->zones[(size_t) rightGrid->pick.zone].zoneType;
         leftGrid->pick = {};
+        for (int z = 0; z < (int) edit->zones.size(); ++z)
+            if (edit->zones[(size_t) z].zoneType == type)
+                leftGrid->pick.zone = z;
         changed();
-        setStatus (done + ". Listen to it against the other zones, and use Zone -1 dB / +1 dB to match them.");
+        setStatus (done + ". Auto match sets its pitch and gain to sit with this instrument, or set them yourself.");
     }
     catch (const std::exception& e)
     {
@@ -398,15 +463,42 @@ void InstrumentEditor::removeCell()
     setStatus ("Removed the cell.");
 }
 
-void InstrumentEditor::changeLevel (double decibels)
+void InstrumentEditor::autoMatch()
 {
     const auto p = leftGrid->pick;
     if (edit == nullptr || p.zone < 0)
         return setStatus ("Pick a zone on the left first.");
-    edit->changeLevel (p.zone, decibels);
+    if (source == nullptr)
+        return setStatus ("Open the instrument the zone came from on the right first.");
+    setStatus (edit->autoMatch (p.zone, *source));
     changed();
-    setStatus (edit->zones[(size_t) p.zone].name() + (decibels > 0 ? " up " : " down ") + juce::String (std::abs (decibels), 0)
-               + " dB. Click its cells to hear it.");
+    hearZone();
+}
+
+void InstrumentEditor::hearZone()
+{
+    const auto p = leftGrid->pick;
+    if (edit == nullptr || p.zone < 0 || ! onPlay)
+        return;
+    const auto& z = edit->zones[(size_t) p.zone];
+    if (p.cell >= 0)
+        onPlay (edit->preview (p.zone, p.layer, p.cell));
+    else if (! z.layers.empty() && ! z.layers.back().cells.empty())
+        onPlay (edit->preview (p.zone, (int) z.layers.size() - 1, 0));
+}
+
+void InstrumentEditor::showZone()
+{
+    const auto p = leftGrid->pick;
+    const bool on = edit != nullptr && p.zone >= 0;
+    for (auto* c : std::initializer_list<juce::Component*> { &pitch, &gain, &matchButton, &resetButton, &pitchLabel, &gainLabel })
+        c->setEnabled (on);
+    matchButton.setEnabled (on && source != nullptr);
+    zoneName.setText (on ? edit->zones[(size_t) p.zone].name() : juce::String ("Pick a zone or cell"), juce::dontSendNotification);
+    pitch.setValue (on ? edit->zones[(size_t) p.zone].pitch : 0.0, juce::dontSendNotification);
+    gain.setValue (on ? edit->zones[(size_t) p.zone].gain : 0.0, juce::dontSendNotification);
+    pitch.updateText();
+    gain.updateText();
 }
 
 void InstrumentEditor::changed()
@@ -434,8 +526,7 @@ void InstrumentEditor::refresh()
     copyCellButton.setEnabled (both && rightGrid->pick.cell >= 0 && leftGrid->pick.zone >= 0);
     wavButton.setEnabled (edit != nullptr && leftGrid->pick.zone >= 0);
     removeButton.setEnabled (edit != nullptr && leftGrid->pick.cell >= 0);
-    downButton.setEnabled (edit != nullptr && leftGrid->pick.zone >= 0);
-    upButton.setEnabled (edit != nullptr && leftGrid->pick.zone >= 0);
+    showZone();
     saveButton.setEnabled (edit != nullptr && dirty);
     saveAsButton.setEnabled (edit != nullptr);
     leftGrid->layOut (leftView.getMaximumVisibleWidth());

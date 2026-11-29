@@ -29,6 +29,9 @@ public:
         std::map<std::string, mci::Value> meta;   // artic keys but numlay and the layers: artn, artid...
         std::optional<int> zoneType;              // the pad zone that plays it; none for hi-hat openings
         std::vector<Layer> layers;
+        // Applied to every cell when saved (and heard in preview), so moving them loses nothing.
+        double pitch = 0.0;   // semitones, by resampling: higher is also shorter, as the Mimic's tune
+        double gain = 0.0;    // dB; what would pass full scale is clipped
         juce::String name() const;
         int artid() const;
         int cellCount() const;
@@ -57,14 +60,30 @@ public:
     void addWav (const juce::File&, int toZone, int toLayer);
     /** Removes a cell; a layer left empty goes, and the lowest layer left then starts at velocity 1. */
     void removeCell (int zone, int layer, int cell);
-    /** Turns every cell of a zone up or down; what would pass full scale is clipped. */
-    void changeLevel (int zone, double decibels);
+    /** How a zone sounds, from its hardest layer: loudness over the first quarter second
+        (dBFS, as played) and the drum's pitch (Hz, 0 when none is clear). Its pitch and gain
+        settings are left out. */
+    struct Measure
+    {
+        double levelDb = -200.0, pitchHz = 0.0;
+    };
+    Measure measure (int zone) const;
+
+    /** Sets a zone's pitch and gain so it sits with this instrument as it sat with `from`, the
+        instrument it came from: through a pad zone both have (the drum's center first), the
+        zone is moved by the difference between the two instruments there. Returns what it set,
+        or why it couldn't. */
+    juce::String autoMatch (int zone, const InstrumentEdit& from);
 
     /** A cell as the Mimic plays it at the top of its layer, stereo, to listen to. */
     juce::AudioBuffer<float> preview (int zone, int layer, int cell) const;
 
 private:
     void addCell (Cell, int toZone, int toLayer);
+    Cell adjusted (const Cell&, double pitch, double gain) const;
+    juce::AudioBuffer<float> play (const Cell&, const Layer&) const;
+    Measure measure (int zone, double pitch) const;
+    double pitchOf (const Cell&) const;
     std::vector<int> envelopeOf (const mci::Samples&) const;
 
     mci::MciFile base;                 // everything but the zones and the pool

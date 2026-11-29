@@ -35,7 +35,9 @@ private:
     void copyCell();
     void addWavs();
     void removeCell();
-    void changeLevel (double decibels);
+    void autoMatch();
+    void showZone();      // the picked zone's pitch and gain
+    void hearZone();      // the picked cell, or the zone's hardest
     void changed();
     void refresh();
     void setStatus (const juce::String&);
@@ -54,8 +56,11 @@ private:
     std::unique_ptr<CellGrid> leftGrid, rightGrid;
     juce::Viewport leftView, rightView;
     juce::TextButton copyZoneButton { "<< Copy zone" }, copyCellButton { "<< Copy cell" },
-        wavButton { "Add WAVs..." }, removeButton { "Remove cell" }, downButton { "Zone -1 dB" },
-        upButton { "Zone +1 dB" };
+        wavButton { "Add WAVs..." }, removeButton { "Remove cell" };
+    juce::GroupComponent zoneGroup { {}, "PICKED ZONE" };
+    juce::Label zoneName, pitchLabel { {}, "Pitch" }, gainLabel { {}, "Gain" };
+    juce::Slider pitch, gain;
+    juce::TextButton matchButton { "Auto match" }, resetButton { "Reset" };
     juce::Label status;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (InstrumentEditor)
