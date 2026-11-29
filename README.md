@@ -299,7 +299,12 @@ their round robins. Click a cell to hear it. Open a second instrument on the rig
 rimshot), or adds it when there is none (the sidestick a library lacks, from a similar drum in
 another); **Copy cell** adds the cell picked there to the layer picked on the left. **Add WAVs...**
 adds WAV hits (44.1 kHz) to the picked layer, **Remove cell** takes one out (a layer left empty
-goes), and **Zone -1 dB / +1 dB** turns a zone's cells down or up to sit with the rest. Both
+goes). **PICKED ZONE** tunes the zone picked on the left: **Pitch** in semitones (by resampling, so up
+is also shorter, as the Mimic's tune knob) and **Gain** in dB, both applied when saving and heard when
+you let go of the fader. **Auto match** sets them for a zone taken from the instrument open on the
+right, so it sits here as it sat there: both instruments' centers (or another pad zone they share)
+are measured, pitch from how the head rings and loudness over the first quarter second of the hardest
+layer, and the zone moves by the difference. **Reset** puts both back to 0. Both
 instruments need the same channels (one mix, or the same separate mics). **Save** writes over the
 file, **Save as...** to a new one; everything else in the instrument stays as it was.
 
