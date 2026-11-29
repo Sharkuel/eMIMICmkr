@@ -379,6 +379,11 @@ MainComponent::MainComponent()
     loadDrums();
     refreshPluginChoices();
     setStatus ("Find your drum plugins to start.");
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<MainComponent> (this)]
+    {
+        if (safe != nullptr)
+            safe->reopenLastPlugin();
+    });
     setUpHelp();
     // Names for the layers of --export-mockup (and for screen readers).
     pluginChoice.setName ("Plugin");
@@ -402,6 +407,13 @@ MainComponent::~MainComponent()
     audioDevices.removeAudioCallback (&live);
     audioDevices.removeAudioCallback (&player);
     player.setSource (nullptr);
+    if (plugin != nullptr)
+    {
+        // Kept for next time: the kit loaded, its mixer, everything the plugin keeps in its state.
+        juce::MemoryBlock state;
+        plugin->getStateInformation (state);
+        lastStateFile().replaceWithData (state.getData(), state.getSize());
+    }
     pluginWindow = nullptr;
     plugin = nullptr;
 }
@@ -1261,7 +1273,34 @@ void MainComponent::scanPlugins()
     setStatus ("Scan your plugin folders, then close the window and pick a plugin.");
 }
 
-void MainComponent::loadSelectedPlugin()
+juce::File MainComponent::lastStateFile() const
+{
+    return settings->getFile().getSiblingFile ("eMIMICmkr-last-plugin-state.bin");
+}
+
+void MainComponent::reopenLastPlugin()
+{
+    const auto last = settings->getValue ("lastPlugin");
+    juce::MemoryBlock state;
+    if (last.isEmpty() || pluginChoice.getText() != last || ! lastStateFile().loadFileAsData (state))
+        return;
+    // Should the plugin bring eMIMICmkr down as it opens, the next start leaves it closed.
+    if (settings->getBoolValue ("reopeningPlugin", false))
+    {
+        settings->setValue ("reopeningPlugin", false);
+        return setStatus ("eMIMICmkr closed while it reopened " + last + " last time, so it was left closed. "
+                          "Load it with the Load button.");
+    }
+    settings->setValue ("reopeningPlugin", true);
+    settings->saveIfNeeded();
+    loadSelectedPlugin (&state);
+    settings->setValue ("reopeningPlugin", false);
+    settings->saveIfNeeded();
+    if (plugin != nullptr)
+        setStatus ("Reopened " + plugin->getName() + " as it was when eMIMICmkr closed.");
+}
+
+void MainComponent::loadSelectedPlugin (const juce::MemoryBlock* state)
 {
     const auto chosen = pluginChoice.getText();
     juce::PluginDescription desc;
@@ -1290,6 +1329,8 @@ void MainComponent::loadSelectedPlugin()
         return;
     }
     plugin->prepareToPlay (sampleRate, blockSize);
+    if (state != nullptr)
+        plugin->setStateInformation (state->getData(), (int) state->getSize());
     if (kitName.isEmpty())
     {
         auto program = plugin->getProgramName (plugin->getCurrentProgram()).trim();

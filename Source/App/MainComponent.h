@@ -33,7 +33,10 @@ private:
     void scanPlugins();
     void refreshPluginChoices();
     static juce::String pluginLabel (const juce::PluginDescription&);
-    void loadSelectedPlugin();
+    /** Loads the plugin picked in the list; with a state, puts the plugin back as it was. */
+    void loadSelectedPlugin (const juce::MemoryBlock* state = nullptr);
+    /** Reopens the plugin last loaded, as it was when eMIMICmkr closed. */
+    void reopenLastPlugin();
     void showPluginWindow();
     void useMap (emk::KitMap);
     void saveMap();
@@ -74,6 +77,7 @@ private:
     void setStatus (const juce::String& text);
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     juce::File scanCrashFile() const;
+    juce::File lastStateFile() const;   // the plugin's state when eMIMICmkr last closed
 
     // TableListBoxModel
     int getNumRows() override;
