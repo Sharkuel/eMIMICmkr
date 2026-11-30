@@ -1,4 +1,5 @@
 #include "KitEditor.h"
+#include "Theme.h"
 #include "PieceDefaultsEditor.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 
@@ -99,7 +100,7 @@ public:
         auto text = getLocalBounds().reduced (8, 3);
         auto top = text.removeFromTop (text.getHeight() / 2);
         g.setFont (juce::FontOptions (12.0f));
-        g.setColour (juce::Colours::white.withAlpha (0.6f));
+        g.setColour (Theme::current().text.withAlpha (0.6f));
         g.drawText (slot.name.toUpperCase(), top, juce::Justification::bottomLeft, true);
         if (slot.loaded)
             g.drawText (typeLabel (slot.type), top, juce::Justification::bottomRight, true);
@@ -110,7 +111,7 @@ public:
         }
 
         g.setFont (juce::FontOptions (14.0f));
-        g.setColour (slot.loaded ? juce::Colours::white : juce::Colours::white.withAlpha (0.35f));
+        g.setColour (Theme::current().text.withAlpha (slot.loaded ? 1.0f : 0.35f));
         g.drawText (slot.loaded ? slot.instrument : juce::String ("Empty: drop a .mci here"), text,
                     juce::Justification::topLeft, true);
     }
@@ -301,10 +302,8 @@ KitEditor::KitEditor (juce::PropertiesFile& s) : settings (s)
     };
     centreButton.setTooltip ("Pans every mic of every slot to the centre, for mono or centred kits.");
 
-    noMics.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.5f));
     empty.setJustificationType (juce::Justification::centred);
-    empty.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
-    status.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.8f));
+    lookAndFeelChanged();
     addChildComponent (memory);
     memory.setMinimumHorizontalScale (0.6f);
     status.setMinimumHorizontalScale (0.6f);
@@ -318,6 +317,14 @@ KitEditor::~KitEditor() = default;
 void KitEditor::paint (juce::Graphics& g)
 {
     g.fillAll (findColour (juce::ResizableWindow::backgroundColourId));
+}
+
+void KitEditor::lookAndFeelChanged()
+{
+    const auto text = Theme::current().text;
+    noMics.setColour (juce::Label::textColourId, text.withAlpha (0.5f));
+    empty.setColour (juce::Label::textColourId, text.withAlpha (0.6f));
+    status.setColour (juce::Label::textColourId, text.withAlpha (0.8f));
 }
 
 void KitEditor::resized()
@@ -748,9 +755,9 @@ void KitEditor::showMemory()
     const auto load = MimicKit::kitLoad (kit, known);
     using L = MimicKit::Load::Level;
     memory.setText ("Memory: " + load.describe(), juce::dontSendNotification);
-    memory.setColour (juce::Label::textColourId, load.level() == L::fine  ? juce::Colour (0xff8fd18f)
-                                                 : load.level() == L::big ? juce::Colour (0xffe8c15a)
-                                                                          : juce::Colour (0xffe86a5a));
+    memory.setColour (juce::Label::textColourId, load.level() == L::fine  ? Theme::current().good
+                                                 : load.level() == L::big ? Theme::current().warn
+                                                                          : Theme::current().bad);
     memory.setTooltip ("The Mimic preloads the start of every sample of a kit (about 107 KB per wave cell). Pearl's "
                        "own 105 kits preload 88 to 169 MB. Past that, nobody has checked yet how far a Mimic still "
                        "plays clean: if a big kit glitches, Stock sound limits builds lighter instruments.");

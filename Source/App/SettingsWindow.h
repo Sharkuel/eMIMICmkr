@@ -2,13 +2,16 @@
 #include "PieceDefaultsEditor.h"
 #include "FileSettings.h"
 
-/** The Settings window: Kit pieces (PieceDefaultsEditor) and Files and folders (FileSettingsEditor). */
+/** The Settings window: Kit pieces (PieceDefaultsEditor), Files and folders (FileSettingsEditor) and
+    Theme (ThemeSettingsEditor). */
 class SettingsWindow : public juce::DocumentWindow
 {
 public:
     SettingsWindow (juce::PropertiesFile& settings, std::function<void()> onPiecesChange, std::function<void()> onClosed);
     void closeButtonPressed() override { closed(); }
+    void lookAndFeelChanged() override;
 
 private:
+    juce::TabbedComponent* tabs = nullptr;
     std::function<void()> closed;
 };

@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "Theme.h"
 #include "../Core/BatchRecorder.h"
 #include "../Core/WavToMci.h"
 #include "../Core/HitRenderer.h"
@@ -83,8 +84,8 @@ class HelpBubble : public juce::Component
 public:
     HelpBubble (const juce::String& title, const juce::String& body)
     {
-        text.append (title + "\n", juce::FontOptions (16.0f, juce::Font::bold), juce::Colours::white);
-        text.append (body, juce::FontOptions (14.0f), juce::Colours::white.withAlpha (0.85f));
+        text.append (title + "\n", juce::FontOptions (16.0f, juce::Font::bold), Theme::current().text);
+        text.append (body, juce::FontOptions (14.0f), Theme::current().text.withAlpha (0.85f));
         text.setLineSpacing (3.0f);
         layout.createLayout (text, (float) width);
         setSize (width, (int) std::ceil (layout.getHeight()));
@@ -107,7 +108,7 @@ public:
     void paint (juce::Graphics& g) override
     {
         g.fillAll (juce::Colours::black.withAlpha (0.12f));
-        g.setColour (juce::Colour (0xffffc107));
+        g.setColour (Theme::current().accent);
         for (const auto& r : spots)
             g.drawRect (r.expanded (2), 2);
     }
@@ -186,6 +187,7 @@ MainComponent::MainComponent()
     settingsOptions.filenameSuffix = ".settings";
     settingsOptions.osxLibrarySubFolder = "Application Support";
     settings = std::make_unique<juce::PropertiesFile> (settingsOptions);
+    Theme::applySaved (settings->getValue (Theme::settingsKey(), Theme::toSaved ("eMIMICmkr", false)));
     pieceSettings = PieceDefaultsEditor::load (*settings);
     if (auto xml = settings->getXmlValue ("knownPlugins"))
         knownPlugins.recreateFromXml (*xml);
@@ -246,7 +248,6 @@ MainComponent::MainComponent()
     addAndMakeVisible (stateNote);
     stateNote.setJustificationType (juce::Justification::centredRight);
     stateNote.setFont (juce::FontOptions (13.0f));
-    stateNote.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
     for (auto* b : { &allButton, &noneButton })
         addAndMakeVisible (b);
     allButton.onClick = [this] { setAllRecorded (true); };
@@ -395,7 +396,18 @@ MainComponent::MainComponent()
     status.setName ("Status");
     saveToPath.setName ("Save to folder");
     setName ("eMIMICmkr main window");
+    lookAndFeelChanged();
     setSize (1180, 720);
+}
+
+void MainComponent::lookAndFeelChanged()
+{
+    // Colours of the theme (Settings > Theme) that the look doesn't give by itself.
+    const auto& theme = Theme::current();
+    stateNote.setColour (juce::Label::textColourId, theme.text.withAlpha (0.7f));
+    helpButton.setColour (juce::TextButton::buttonOnColourId, theme.accent);
+    helpButton.setColour (juce::TextButton::textColourOnId, theme.ink);
+    repaint();
 }
 
 MainComponent::~MainComponent()
@@ -551,8 +563,6 @@ void MainComponent::setUpHelp()
 {
     addAndMakeVisible (helpButton);
     helpButton.setClickingTogglesState (true);
-    helpButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffffc107));
-    helpButton.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
     helpButton.setTooltip ("Turns Help on: then click any button, box or column to read what it does.");
     helpButton.onClick = [this] { showHelp (helpButton.getToggleState()); };
 
@@ -2486,9 +2496,9 @@ void MainComponent::paintRowBackground (juce::Graphics& g, int row, int, int, bo
         g.fillAll (getLookAndFeel().findColour (juce::TextEditor::highlightColourId));
     else if (! soundingNotes.empty() && juce::isPositiveAndBelow (row, kitMap.zones.size())
              && kitMap.zones[row].enabled && soundingNotes.count (kitMap.zones[row].note) == 0)
-        g.fillAll (juce::Colours::red.withAlpha (0.25f));   // this note played nothing in "Find notes"
+        g.fillAll (Theme::current().red.withAlpha (0.25f));   // this note played nothing in "Find notes"
     else if (row % 2 == 1)
-        g.fillAll (juce::Colours::white.withAlpha (0.05f));   // stripes, to keep your place in a long kit
+        g.fillAll (Theme::current().text.withAlpha (0.05f));   // stripes, to keep your place in a long kit
 }
 
 void MainComponent::paintCell (juce::Graphics&, int, int, int, int, bool)

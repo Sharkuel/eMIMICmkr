@@ -1,7 +1,7 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
 
-/** A square text button with a small white icon at its right end. */
+/** A square text button with a small icon at its right end, in the text's colour. */
 class IconButton : public juce::TextButton
 {
 public:
@@ -34,8 +34,19 @@ public:
         // At most 22 px high, so a tall two-line button keeps room for its text.
         const auto iconH = std::min (area.getHeight(), 22);
         const auto iconArea = area.removeFromRight (juce::roundToInt ((float) iconH * aspect)).toFloat();
-        if (drawable != nullptr)
-            drawable->drawWithin (g, iconArea, juce::RectanglePlacement::centred, isEnabled() ? 1.0f : 0.4f);
+        if (drawable != nullptr && ! iconArea.isEmpty())
+        {
+            // Drawn in the text's colour, so the icon follows the theme (white on the dark ones).
+            constexpr int scale = 3;
+            juce::Image mask (juce::Image::ARGB, juce::roundToInt (iconArea.getWidth()) * scale,
+                              juce::roundToInt (iconArea.getHeight()) * scale, true);
+            {
+                juce::Graphics m (mask);
+                drawable->drawWithin (m, mask.getBounds().toFloat(), juce::RectanglePlacement::centred, 1.0f);
+            }
+            g.setColour (findColour (textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.4f));
+            g.drawImage (mask, iconArea, juce::RectanglePlacement::stretchToFit, true);
+        }
 
         g.setColour (findColour (textColourOffId).withMultipliedAlpha (isEnabled() ? 1.0f : 0.5f));
         const auto lines = juce::StringArray::fromLines (getButtonText()).size();

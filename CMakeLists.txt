@@ -38,6 +38,8 @@ target_sources(eMIMICmkr PRIVATE
     Source/App/InstrumentEditor.cpp
     Source/App/FileSettings.cpp
     Source/App/SettingsWindow.cpp
+    Source/App/Theme.cpp
+    Source/App/ThemeSettings.cpp
     Source/App/PluginScanner.cpp
     Source/App/ScreenTools.cpp
     Source/Core/KitMap.cpp
@@ -102,6 +104,7 @@ target_sources(eMIMICmkr_tests PRIVATE
     Source/Core/PieceDefaults.cpp
     Source/Core/NameStyle.cpp
     Source/App/FileSettings.cpp
+    Source/App/Theme.cpp
     Source/App/ScreenTools.cpp)
 target_compile_definitions(eMIMICmkr_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(eMIMICmkr_tests PRIVATE

@@ -1,4 +1,5 @@
 #include "FileSettings.h"
+#include "Theme.h"
 #include "../Core/BatchRecorder.h"
 
 namespace FileSettings
@@ -108,7 +109,7 @@ FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
     deleteNote.setText ("Only hits eMIMICmkr recorded are removed, and only once every piece of the kit built "
                         "without errors. Convert WAV folder never deletes anything.",
                         juce::dontSendNotification);
-    deleteNote.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
+    lookAndFeelChanged();
     deleteNote.setJustificationType (juce::Justification::topLeft);
     deleteNote.setMinimumHorizontalScale (1.0f);   // wraps instead of squeezing
 
@@ -119,7 +120,6 @@ FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
         addAndMakeVisible (c);
     for (auto* l : { &layoutExample, &nameExample })
     {
-        l->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
         l->setMinimumHorizontalScale (1.0f);
     }
 
@@ -177,6 +177,12 @@ juce::Rectangle<int> nextRow (juce::Rectangle<int>& inside)
     return inside.removeFromTop (rowH).reduced (0, 2);
 }
 } // namespace
+
+void FileSettingsEditor::lookAndFeelChanged()
+{
+    for (auto* l : { &deleteNote, &layoutExample, &nameExample })
+        l->setColour (juce::Label::textColourId, Theme::current().text.withAlpha (0.7f));
+}
 
 void FileSettingsEditor::resized()
 {

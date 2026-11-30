@@ -35,6 +35,7 @@ public:
     explicit FileSettingsEditor (juce::PropertiesFile& settings);
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;   // the theme's colours
 
 private:
     void store();
