@@ -1,5 +1,6 @@
 #include "InstrumentEditor.h"
 #include "Theme.h"
+#include "../Core/MimicImage.h"
 
 namespace
 {
@@ -132,6 +133,7 @@ InstrumentEditor::InstrumentEditor (juce::PropertiesFile& s)
     : settings (s), leftGrid (std::make_unique<CellGrid>()), rightGrid (std::make_unique<CellGrid>())
 {
     for (auto* c : std::initializer_list<juce::Component*> { &leftGroup, &rightGroup, &openButton, &saveButton, &saveAsButton,
+                                                             &pictureButton, &picture,
                                                              &openOtherButton, &leftTitle, &rightTitle, &leftView, &rightView,
                                                              &copyZoneButton, &copyCellButton, &wavButton, &removeButton,
                                                              &zoneGroup, &zoneName, &pitchLabel, &gainLabel, &pitch, &gain,
@@ -167,6 +169,8 @@ InstrumentEditor::InstrumentEditor (juce::PropertiesFile& s)
     copyCellButton.onClick = [this] { copyCell(); };
     wavButton.onClick = [this] { addWavs(); };
     removeButton.onClick = [this] { removeCell(); };
+    pictureButton.onClick = [this] { choosePicture(); };
+    picture.setImagePlacement (juce::RectanglePlacement::centred | juce::RectanglePlacement::onlyReduceInSize);
     matchButton.onClick = [this] { autoMatch(); };
     resetButton.onClick = [this]
     {
@@ -221,6 +225,8 @@ InstrumentEditor::InstrumentEditor (juce::PropertiesFile& s)
                                "robin (16 at most). Pick a cell on the left to choose its layer.");
     wavButton.setTooltip ("Adds WAV hits (44.1 kHz) to the picked layer as round robins, as recorded.");
     removeButton.setTooltip ("Takes the picked cell out. A layer left empty goes.");
+    pictureButton.setTooltip ("Gives the instrument the picture the Mimic shows for it (PNG or JPEG, fitted to 94x63 "
+                              "on black, as Convert does), without converting the piece again.");
     pitch.setTooltip ("Tunes every cell of the picked zone, in semitones (1/100 steps), by resampling: up is also "
                       "shorter, as the Mimic's own tune knob. Double-click: 0. Release the fader to hear it.");
     gain.setTooltip ("Turns the picked zone up or down. Double-click: 0. Release the fader to hear it.");
@@ -264,16 +270,24 @@ void InstrumentEditor::resized()
         group.setBounds (r);
         auto in = r.withTrimmedTop (frameTop).reduced (frameSide, 0).withTrimmedBottom (frameSide);
         auto row = in.removeFromTop (buttonH);
+        const int w = juce::jmin (110, (row.getWidth() - 6 * ((int) buttons.size() - 1)) / (int) buttons.size());
         for (auto* b : buttons)
         {
-            b->setBounds (row.removeFromLeft (110).reduced (0, 1));
+            b->setBounds (row.removeFromLeft (w).reduced (0, 1));
             row.removeFromLeft (6);
         }
         title.setBounds (in.removeFromTop (28));
         view.setBounds (in);
     };
-    pane (left, leftGroup, leftTitle, leftView, { &openButton, &saveButton, &saveAsButton });
+    pane (left, leftGroup, leftTitle, leftView, { &openButton, &saveButton, &saveAsButton, &pictureButton });
     pane (right, rightGroup, rightTitle, rightView, { &openOtherButton });
+    // The picture beside the instrument's name, at the Mimic's size: the grid starts under it.
+    {
+        auto titleRow = leftTitle.getBounds().withHeight (emk::MimicImage::height + 4);
+        picture.setBounds (titleRow.removeFromRight (emk::MimicImage::width + 4));
+        leftTitle.setBounds (titleRow);
+        leftView.setBounds (leftView.getBounds().withTop (titleRow.getBottom() + 4));
+    }
     leftGrid->layOut (leftView.getMaximumVisibleWidth());
     rightGrid->layOut (rightView.getMaximumVisibleWidth());
 
@@ -459,6 +473,25 @@ void InstrumentEditor::addWavs()
     });
 }
 
+void InstrumentEditor::choosePicture()
+{
+    if (edit == nullptr)
+        return setStatus ("Open an instrument first.");
+    chooser = std::make_unique<juce::FileChooser> ("Pick the instrument's picture", startFolder(), "*.png;*.jpg;*.jpeg");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this] (const juce::FileChooser& fc)
+    {
+        if (! fc.getResult().existsAsFile())
+            return;
+        const auto png = emk::MimicImage::png (juce::ImageFileFormat::loadFrom (fc.getResult()));
+        if (png.isEmpty())
+            return setStatus ("Couldn't read " + fc.getResult().getFileName() + " as a picture.");
+        edit->setPicture (png);
+        changed();
+        setStatus ("The instrument has a new picture. Save to keep it.");
+    });
+}
+
 void InstrumentEditor::removeCell()
 {
     const auto p = leftGrid->pick;
@@ -536,6 +569,8 @@ void InstrumentEditor::refresh()
     showZone();
     saveButton.setEnabled (edit != nullptr && dirty);
     saveAsButton.setEnabled (edit != nullptr);
+    pictureButton.setEnabled (edit != nullptr);
+    picture.setImage (edit != nullptr ? emk::MimicImage::load (edit->picture()) : juce::Image());
     leftGrid->layOut (leftView.getMaximumVisibleWidth());
     rightGrid->layOut (rightView.getMaximumVisibleWidth());
     leftGrid->repaint();

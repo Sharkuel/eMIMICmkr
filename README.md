@@ -295,7 +295,7 @@ on or off, set its volume and tune, and each mic's level, pan and mute; **Centre
 every mic in the kit. Double-click a fader to reset it. **Save** writes over the kit, or saves a
 new one beside it when you changed its name; **Save as...** asks for a folder.
 
-**Cell editor** (under Listen to zone) opens a Mimic instrument (`.mci`) cell by cell, as Pearl's
+**Cell editor** (in BUILDER) opens a Mimic instrument (`.mci`) cell by cell, as Pearl's
 Instrument Editor shows it: each zone (with the pad zone that plays it), its velocity layers, and
 their round robins. Click a cell to hear it. Open a second instrument on the right to take from:
 **Copy zone** puts the zone picked there in place of the zone the same pad zone plays (a better
@@ -307,7 +307,9 @@ is also shorter, as the Mimic's tune knob) and **Gain** in dB, both applied when
 you let go of the fader. **Auto match** sets them for a zone taken from the instrument open on the
 right, so it sits here as it sat there: both instruments' centers (or another pad zone they share)
 are measured, pitch from how the head rings and loudness over the first quarter second of the hardest
-layer, and the zone moves by the difference. **Reset** puts both back to 0. Both
+layer, and the zone moves by the difference. **Reset** puts both back to 0. **Picture...** gives the
+instrument the picture the Mimic shows (PNG or JPEG, fitted to 94x63 on black as Convert does), so a
+converted piece gets one without converting it again. Both
 instruments need the same channels (one mix, or the same separate mics). **Save** writes over the
 file, **Save as...** to a new one; everything else in the instrument stays as it was.
 

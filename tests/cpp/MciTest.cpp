@@ -404,6 +404,13 @@ void checkInstrumentEdit()
            && edit.zones[1].layers[0].cells.size() == 2 && edit.zones[1].zoneType == 3 && edit.cellCount() == 6,
            "edit: zones, layers and cells read");
     check (mci::writeMci (edit.save()) == mci::writeMci (foundry), "edit: saved unchanged, the same file");
+    {
+        auto pictured = edit;
+        const juce::MemoryBlock png ("\x89PNG\r\n\x1a\nfake picture", 20);
+        pictured.setPicture (png);
+        const auto back = mci::writeMci (pictured.save());
+        check (mci::readMci (back.getData(), back.getSize()).image == png, "edit: a new picture is saved");
+    }
 
     const InstrumentEdit from (other);
     const auto added = edit.copyZone (from, 1);
