@@ -1,4 +1,5 @@
 #include "PieceDefaultsEditor.h"
+#include "Theme.h"
 #include <juce_audio_basics/juce_audio_basics.h>
 #include "../Core/WavToMci.h"
 
@@ -201,7 +202,7 @@ PieceDefaultsEditor::PieceDefaultsEditor (juce::PropertiesFile& s)
                   "settings; a value at its default (double-click a fader) leaves the app as before.",
                   juce::dontSendNotification);
     note.setJustificationType (juce::Justification::topLeft);
-    note.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.7f));
+    lookAndFeelChanged();
     addAndMakeVisible (note);
 
     select (PieceDefaults::kick);
@@ -295,6 +296,11 @@ void PieceDefaultsEditor::store()
 void PieceDefaultsEditor::paint (juce::Graphics& g)
 {
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+}
+
+void PieceDefaultsEditor::lookAndFeelChanged()
+{
+    note.setColour (juce::Label::textColourId, Theme::current().text.withAlpha (0.7f));
 }
 
 void PieceDefaultsEditor::resized()

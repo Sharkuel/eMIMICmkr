@@ -26,6 +26,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;
 
 private:
     enum Column { colOn = 1, colPiece, colZone, colNote, colCc4, colHits, colName, colMimicName, colLibrary, colImage };

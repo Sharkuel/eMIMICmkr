@@ -3,6 +3,7 @@
 #include <iostream>
 #include "MockupExport.h"
 #include "SettingsWindow.h"
+#include "ThemeSettings.h"
 #include "PluginScanner.h"
 #include "SquareLook.h"
 
@@ -59,12 +60,15 @@ private:
             juce::PropertiesFile settings (options);
             PieceDefaultsEditor pieces (settings);
             FileSettingsEditor files (settings);
+            ThemeSettingsEditor theme (settings);
             const auto piecesPng = folder.getChildFile ("eMIMICmkr-piece-defaults.png");
             const auto filesPng = folder.getChildFile ("eMIMICmkr-file-settings.png");
+            const auto themePng = folder.getChildFile ("eMIMICmkr-theme.png");
             const bool ok = MockupExport::writeSvg (*mockup, svg) && MockupExport::writePng (*mockup, png)
-                            && MockupExport::writePng (pieces, piecesPng) && MockupExport::writePng (files, filesPng);
+                            && MockupExport::writePng (pieces, piecesPng) && MockupExport::writePng (files, filesPng)
+                            && MockupExport::writePng (theme, themePng);
             std::cout << (ok ? "Saved " + svg.getFullPathName() + ", " + png.getFileName() + ", " + piecesPng.getFileName()
-                                   + " and " + filesPng.getFileName()
+                                   + ", " + filesPng.getFileName() + " and " + themePng.getFileName()
                              : juce::String ("Couldn't save the mockup"))
                       << std::endl;
             mockup = nullptr;

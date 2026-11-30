@@ -231,6 +231,9 @@ first 32768 values), so the memory a kit needs stays about the same. Not tried y
    way before the library, and two names that come out the same numbered 2, 3...), and whether a recorded kit's WAV
    hits are deleted once all its Mimic files built (off by default; Convert WAV folder never deletes anything, and a
    kit without its hits can't be finished with Record what's missing).
+   **Theme** sets the app's colours, as Mimic OS 2's Settings > THEME does: Dark or Light, and a palette (the app's
+   own look, the default; Pearl; Anthropic; or a palette of the Noctalia shell: Noctalia, Ayu, Catppuccin, Dracula,
+   Eldritch, Gruvbox, Kanagawa, Nord, Rose Pine, Tokyo Night). A pick shows at once and is kept for next time.
 5. When the recording ends, the app asks whether to convert the WAV files to Mimic instruments now.
    **Convert** builds them into `<Save to folder>/<kit name>/Mimic/` and opens that folder;
    **Choose folder...** builds them anywhere else, such as a USB stick for the Mimic (remembered for next time);

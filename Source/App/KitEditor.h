@@ -15,6 +15,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;   // the theme's colours
 
     bool hasUnsavedChanges() const { return dirty; }
     /** Opens a kit file; false (with the reason in the status line) if it isn't one. */

@@ -13,6 +13,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;   // the theme's colours
 
     static constexpr const char* settingsKey = "pieceDefaults";
     static emk::PieceDefaults load (juce::PropertiesFile&);

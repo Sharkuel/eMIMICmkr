@@ -15,6 +15,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void lookAndFeelChanged() override;   // the theme's colours
 
     bool hasUnsavedChanges() const { return dirty; }
     /** Opens an instrument on the left (or the right, with other); false with the reason shown. */

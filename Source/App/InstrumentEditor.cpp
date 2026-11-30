@@ -1,4 +1,5 @@
 #include "InstrumentEditor.h"
+#include "Theme.h"
 
 namespace
 {
@@ -48,14 +49,14 @@ public:
             const auto& zone = edit->zones[(size_t) z];
             const juce::Rectangle<int> head (0, y, getWidth(), zoneH);
             const bool zonePicked = pick.zone == z && pick.layer < 0;
-            g.setColour (zonePicked ? red : juce::Colours::white.withAlpha (0.08f));
+            g.setColour (zonePicked ? red : Theme::current().text.withAlpha (0.08f));
             g.fillRect (head.reduced (0, 2));
-            g.setColour (juce::Colours::white);
+            g.setColour (zonePicked ? juce::Colours::white : Theme::current().text);
             g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
             const auto name = zone.name().isNotEmpty() ? zone.name() : "Zone " + juce::String (z + 1);
             g.drawText (name, head.reduced (6, 0), juce::Justification::centredLeft);
             g.setFont (juce::FontOptions (13.0f));
-            g.setColour (juce::Colours::white.withAlpha (0.7f));
+            g.setColour ((zonePicked ? juce::Colours::white : Theme::current().text).withAlpha (0.7f));
             juce::String tuned;
             if (! juce::exactlyEqual (zone.pitch, 0.0))
                 tuned << (zone.pitch > 0 ? "+" : "") << juce::String (zone.pitch, 2) << " st, ";
@@ -72,7 +73,7 @@ public:
             for (int l = 0; l < (int) zone.layers.size(); ++l)
             {
                 const auto& layer = zone.layers[(size_t) l];
-                g.setColour (juce::Colours::white.withAlpha (0.7f));
+                g.setColour (Theme::current().text.withAlpha (0.7f));
                 g.drawText ("vel " + juce::String (layer.minVelocity()) + "+", juce::Rectangle<int> (6, y, labelW - 6, layerH),
                             juce::Justification::centredLeft);
                 for (int c = 0; c < (int) layer.cells.size(); ++c)
@@ -145,7 +146,8 @@ InstrumentEditor::InstrumentEditor (juce::PropertiesFile& s)
         t->setFont (juce::FontOptions (16.0f, juce::Font::bold));
         t->setMinimumHorizontalScale (0.6f);
     }
-    status.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.8f));
+
+    lookAndFeelChanged();
 
     // Picking a cell plays it, as clicking one in the Editor does.
     auto playPick = [this] (const std::unique_ptr<emk::InstrumentEdit>& e, const CellGrid& grid)
@@ -239,6 +241,11 @@ InstrumentEditor::~InstrumentEditor()
 void InstrumentEditor::paint (juce::Graphics& g)
 {
     g.fillAll (getLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId));
+}
+
+void InstrumentEditor::lookAndFeelChanged()
+{
+    status.setColour (juce::Label::textColourId, Theme::current().text.withAlpha (0.8f));
 }
 
 void InstrumentEditor::resized()
