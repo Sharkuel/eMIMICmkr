@@ -371,6 +371,7 @@ MainComponent::MainComponent()
     header.addColumn ("Name in plugin", colName, 180);
     table.setRowHeight (24);
     header.setStretchToFitActive (true);   // the columns share the table's width, with no sideways scrolling
+    table.getViewport()->setScrollBarsShown (true, false);
 
     if (auto xml = settings->getXmlValue ("kitMap"))
         useMap (emk::KitMap::fromValueTree (juce::ValueTree::fromXml (*xml)));
@@ -440,43 +441,50 @@ void MainComponent::paint (juce::Graphics& g)
 
 void MainComponent::resized()
 {
-    constexpr int gap = 10, buttonH = 27, frameTop = 20, frameSide = 8;
+    // One grid: a left column and the main area, 10 px apart. Buttons on their own are 32 high,
+    // buttons and rows in a frame 27, and buttons side by side share a width.
+    constexpr int gap = 10, bigH = 32, buttonH = 27, frameTop = 20, frameSide = 8, sideW = 186, buttonW = 130;
     auto area = getLocalBounds().reduced (16);
 
-    // Left column: the logo, then the MIDI, ROWS and SELECT boxes and Capture.
-    auto side = area.removeFromLeft (110);
-    area.removeFromLeft (16);
-    logoArea = side.removeFromTop (side.getWidth());
-    side.removeFromTop (gap + 2);
-    // A frame around buttons stacked one under the other; returns where its buttons go.
-    auto stack = [&] (juce::GroupComponent& group, std::initializer_list<juce::Component*> items)
+    // Left column: the logo, Listen to zone, the MIDI, ROWS, SELECT and BUILDER frames, and Capture
+    // at the foot, level with the bottom of the frames beside it.
+    auto side = area.removeFromLeft (sideW);
+    area.removeFromLeft (gap);
+    // Bottom strip, under the main area: status, the plugin request and Save state.
+    auto bottom = area.removeFromBottom (bigH);
+    area.removeFromBottom (gap);
+    side.removeFromBottom (bigH + gap);
+    logoArea = side.removeFromTop (110).withSizeKeepingCentre (110, 110);
+    side.removeFromTop (gap);
+    auditionButton.setBounds (side.removeFromTop (bigH));
+    side.removeFromTop (gap);
+    captureButton.setBounds (side.removeFromBottom (bigH));
+    // A frame around rows of buttons; each row is shared out between its buttons.
+    auto stack = [&] (juce::GroupComponent& group, std::initializer_list<std::initializer_list<juce::Component*>> rows)
     {
-        auto frame = side.removeFromTop (frameTop + (int) items.size() * buttonH + frameSide);
+        auto frame = side.removeFromTop (frameTop + (int) rows.size() * buttonH + frameSide);
         group.setBounds (frame);
         auto inside = frame.withTrimmedTop (frameTop).reduced (frameSide, 0);
-        for (auto* c : items)
-            c->setBounds (inside.removeFromTop (buttonH).reduced (0, 1));
+        for (const auto& items : rows)
+        {
+            auto row = inside.removeFromTop (buttonH).reduced (0, 1);
+            const int w = (row.getWidth() - gap * ((int) items.size() - 1)) / (int) items.size();
+            for (auto* c : items)
+            {
+                c->setBounds (row.removeFromLeft (w));
+                row.removeFromLeft (gap);
+            }
+        }
         side.removeFromTop (gap);
     };
-
-    // Bottom strip: status, the plugin request and Save state.
-    auto bottom = area.removeFromBottom (32);
-    area.removeFromBottom (gap);
-    // Above it: the BUILDER, EXPORT SETTINGS and EXPORT boxes, with Listen to zone at the right.
-    auto boxes = area.removeFromBottom (frameTop + 3 * buttonH + frameSide);
-    area.removeFromBottom (gap + 2);
-    // The left column ends where the boxes start, so BUILDER sits under it.
-    side.setBottom (boxes.getY() - gap);
-
-    stack (midiGroup, { &namesButton, &learnButton, &findButton });
-    stack (rowsGroup, { &addButton, &removeButton });
-    stack (selectGroup, { &allButton, &noneButton });
-    side.removeFromTop (gap);
-    captureButton.setBounds (side.removeFromTop (44));
+    stack (midiGroup, { { &namesButton }, { &learnButton }, { &findButton } });
+    stack (rowsGroup, { { &addButton }, { &removeButton } });
+    stack (selectGroup, { { &allButton, &noneButton } });
+    stack (builderGroup, { { &convertButton }, { &kitButton }, { &kitEditorButton }, { &cellEditorButton } });
 
     // Top rows: plugin, then kit name and note map.
-    auto row = area.removeFromTop (32);
-    scanButton.setBounds (row.removeFromLeft (120));
+    auto row = area.removeFromTop (bigH);
+    scanButton.setBounds (row.removeFromLeft (buttonW));
     row.removeFromLeft (gap);
     pluginSearch.setBounds (row.removeFromLeft (180));
     row.removeFromLeft (gap);
@@ -489,60 +497,51 @@ void MainComponent::resized()
     pluginChoice.setBounds (row);
 
     area.removeFromTop (gap);
-    row = area.removeFromTop (28);
+    row = area.removeFromTop (bigH);
     kitLabel.setBounds (row.removeFromLeft (70));
-    kitName.setBounds (row.removeFromLeft (220));
+    kitName.setBounds (row.removeFromLeft (buttonW + gap + 180 - 70));   // ends where the search box does
     row.removeFromLeft (gap);
-    saveMapButton.setBounds (row.removeFromRight (90));
+    saveMapButton.setBounds (row.removeFromRight (110));
     row.removeFromRight (gap);
-    loadMapButton.setBounds (row.removeFromRight (90));
+    loadMapButton.setBounds (row.removeFromRight (110));
     row.removeFromRight (gap);
     mapChoice.setBounds (row);
+    area.removeFromTop (gap);
 
-    area.removeFromTop (gap + 2);
+    // Under the table: EXPORT SETTINGS and EXPORT, two rows each.
+    auto boxes = area.removeFromBottom (frameTop + 2 * buttonH + frameSide);
+    area.removeFromBottom (gap);
     table.setBounds (area);
 
-    // The boxes, left to right; the right column holds Listen to zone and, below, Save state.
-    auto rightColumn = boxes.removeFromRight (120);
-    auditionButton.setBounds (rightColumn.withTrimmedTop (frameTop).removeFromTop (32));
-    cellEditorButton.setBounds (rightColumn.withTrimmedTop (frameTop + 32 + 14).removeFromTop (32));
-    boxes.removeFromRight (gap);
-
-    auto frame = boxes.removeFromLeft (186);
-    builderGroup.setBounds (frame);
-    auto inside = frame.withTrimmedTop (frameTop).reduced (frameSide, 0);
-    convertButton.setBounds (inside.removeFromTop (buttonH).reduced (0, 1));
-    kitButton.setBounds (inside.removeFromTop (buttonH).reduced (0, 1));
-    kitEditorButton.setBounds (inside.removeFromTop (buttonH).reduced (0, 1));
-    boxes.removeFromLeft (gap);
-
-    frame = boxes.removeFromRight (320);
+    auto frame = boxes.removeFromRight (320);
     exportGroup.setBounds (frame);
-    inside = frame.withTrimmedTop (frameTop).reduced (frameSide + 6, 0).withTrimmedBottom (frameSide);
-    fitLimits.setBounds (inside.removeFromRight (130).withSizeKeepingCentre (130, buttonH));
-    auto recordColumn = inside.removeFromLeft (140);
-    recordButton.setBounds (recordColumn.removeFromTop (2 * buttonH).withSizeKeepingCentre (140, 32));
-    queueButton.setBounds (recordColumn.removeFromTop (buttonH).reduced (0, 1));
+    auto inside = frame.withTrimmedTop (frameTop).reduced (frameSide, 0).withHeight (2 * buttonH);
+    auto buttons = inside.removeFromLeft (buttonW);
+    settingsButton.setBounds (buttons.removeFromTop (buttonH).reduced (0, 1));
+    queueButton.setBounds (buttons.removeFromTop (buttonH).reduced (0, 1));
+    inside.removeFromLeft (gap);
+    recordButton.setBounds (inside.reduced (0, 1));
     boxes.removeFromRight (gap);
 
+    // Three columns: Mics over Most hits, the two limits' ticks... and Save to with Change.
     settingsGroup.setBounds (boxes);
     inside = boxes.withTrimmedTop (frameTop).reduced (frameSide, 0);
     row = inside.removeFromTop (buttonH).reduced (0, 1);
-    hitsLabel.setBounds (row.removeFromLeft (128));
-    hitsPerZone.setBounds (row.removeFromLeft (44));
-    row.removeFromLeft (16);
+    micsButton.setBounds (row.removeFromLeft (190));
+    row.removeFromLeft (gap);
+    fitLimits.setBounds (row.removeFromRight (buttonW));
+    row.removeFromRight (gap);
     lighter.setBounds (row);
     row = inside.removeFromTop (buttonH).reduced (0, 1);
-    micsButton.setBounds (row.removeFromLeft (188));
-    row.removeFromLeft (6);
-    settingsButton.setBounds (row.removeFromLeft (juce::jmin (row.getWidth(), 130)));
-    row = inside.removeFromTop (buttonH).reduced (0, 1);
+    hitsLabel.setBounds (row.removeFromLeft (190 - 50));
+    hitsPerZone.setBounds (row.removeFromLeft (50));
+    row.removeFromLeft (gap);
+    saveToButton.setBounds (row.removeFromRight (buttonW));
+    row.removeFromRight (gap);
     saveToLabel.setBounds (row.removeFromLeft (60));
-    saveToButton.setBounds (row.removeFromRight (80));
-    row.removeFromRight (6);
     saveToPath.setBounds (row);
 
-    stateButton.setBounds (bottom.removeFromRight (120).withSizeKeepingCentre (120, 30));
+    stateButton.setBounds (bottom.removeFromRight (buttonW));
     bottom.removeFromRight (gap);
     stateNote.setBounds (bottom.removeFromRight (420));
     bottom.removeFromRight (gap);

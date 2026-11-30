@@ -127,13 +127,14 @@ private:
     IconButton convertButton { "Convert WAV folder", IconButton::folder },
                kitButton { "Build Mimic kit", juce::ImageCache::getFromMemory (BinaryData::buildkiticon_png,
                                                                                BinaryData::buildkiticon_pngSize) },
-               captureButton { "Capture\nfrom plugin", juce::ImageCache::getFromMemory (BinaryData::cameraicon_png,
+               captureButton { "Capture from plugin", juce::ImageCache::getFromMemory (BinaryData::cameraicon_png,
                                                                                       BinaryData::cameraicon_pngSize) },
                kitEditorButton { "Kit editor", juce::ImageCache::getFromMemory (BinaryData::kiteditoricon_png,
-                                                                                BinaryData::kiteditoricon_pngSize) };
+                                                                                BinaryData::kiteditoricon_pngSize) },
+               cellEditorButton { "Cell editor", juce::ImageCache::getFromMemory (BinaryData::celleditoricon_png,
+                                                                                  BinaryData::celleditoricon_pngSize) };
     std::unique_ptr<KitEditorWindow> kitEditor;
     void showKitEditor();
-    juce::TextButton cellEditorButton { "Cell editor" };
     std::unique_ptr<InstrumentEditorWindow> cellEditor;
     void showCellEditor();
     // Defaults per kind of piece (kick, snare, toms...): recording, instrument length, kit slot.
