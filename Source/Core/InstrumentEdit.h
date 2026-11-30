@@ -48,6 +48,10 @@ public:
     int channels() const { return numChannels; }   // per cell
     int cellCount() const;
 
+    /** The picture the Mimic shows for the instrument (a 94x63 PNG), empty for none. */
+    const juce::MemoryBlock& picture() const { return base.image; }
+    void setPicture (const juce::MemoryBlock& png) { base.image = png; }
+
     /** Puts `from`'s zone in this instrument: in place of the zone the same pad zone plays (it
         keeps that zone's id), else as a new zone. Returns what it did, "Replaced Snare Rimshot".
         Throws mci::Error if the two instruments' cells have different channel counts. */

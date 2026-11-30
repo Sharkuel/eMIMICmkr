@@ -6,7 +6,8 @@
 /** The cell editor: a Mimic instrument (.mci) on the left, its zones, velocity layers
     and wave cells laid out as in Pearl's Instrument Editor, and another instrument on the
     right to take zones and cells from (a sidestick a library lacks, say). Cells can also come
-    from WAV files, be removed, and a zone turned up or down; Save writes a new .mci. */
+    from WAV files, be removed, and a zone turned up or down, and the instrument given a picture;
+    Save writes a new .mci. */
 class InstrumentEditor : public juce::Component
 {
 public:
@@ -36,6 +37,7 @@ private:
     void copyCell();
     void addWavs();
     void removeCell();
+    void choosePicture();
     void autoMatch();
     void showZone();      // the picked zone's pitch and gain
     void hearZone();      // the picked cell, or the zone's hardest
@@ -52,7 +54,8 @@ private:
 
     juce::GroupComponent leftGroup { {}, "INSTRUMENT" }, rightGroup { {}, "TAKE FROM" };
     juce::TextButton openButton { "Open .mci..." }, saveButton { "Save" }, saveAsButton { "Save as..." },
-        openOtherButton { "Open .mci..." };
+        openOtherButton { "Open .mci..." }, pictureButton { "Picture..." };
+    juce::ImageComponent picture;   // the instrument's picture, as the Mimic shows it
     juce::Label leftTitle, rightTitle;
     std::unique_ptr<CellGrid> leftGrid, rightGrid;
     juce::Viewport leftView, rightView;
