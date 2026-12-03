@@ -431,7 +431,7 @@ def test_tamtams_ring_like_cymbals_and_timp_toms_like_toms(tmp_path):
     assert lengths == {"Kit Tamtam": 16 * 44100, "Kit LeftFloor": 5 * 44100, "Kit Cowbell": 3 * 44100}
 
 
-def mic_kit(root, length=4000):
+def mic_kit(root, length=4000, gains=(1.4, 0.6, 0.5, 0.3, 0.35)):
     """A kit recorded with separate mics: five-channel float WAVs (close, OH L/R, room L/R)."""
     kit = root / "Mic Kit"
     zones = [  # (piece, zone label, velocities)
@@ -454,7 +454,7 @@ def mic_kit(root, length=4000):
             for k in range(length):
                 env = v / 127 * math.exp(-k / (length / 4))
                 # past full scale on the loudest hits, as float recordings can be
-                frames.extend(env * g * (rnd.random() * 2 - 1) for g in (1.4, 0.6, 0.5, 0.3, 0.35))
+                frames.extend(env * g * (rnd.random() * 2 - 1) for g in gains)
             write_float_wav(kit / f"{piece} - {label}" / f"{piece} - {label} - {i:03d}v{v}.wav", frames, channels=5)
     return kit
 
@@ -491,6 +491,29 @@ def test_separate_mics_mixed(tmp_path):
     assert "separate mics" not in log
     f = mci.read_mci(str(py_out / "14 Snare.mci"))
     assert f.get("INST0micnt") == 1 and set(f.get("INST0pool0nchn")) == {1}
+
+
+def test_separate_mics_with_silent_overheads_and_room(tmp_path):
+    """The plugin sent nothing to the outputs picked for the overheads and room (its whole mix
+    came through the close mics' output): built as one mix, not as a lone close channel that
+    the Mimic plays on one side."""
+    kit = mic_kit(tmp_path, length=2000, gains=(1.0, 0, 0, 0, 0))
+    py_out, _, log = convert_both(tmp_path, kit)
+    assert "separate mics" not in log
+    assert "the overheads and room recorded nothing, built as one mix" in log
+    for name in ["22 Kick", "14 Snare", "16 Crash", "20 Ride"]:
+        f = mci.read_mci(str(py_out / f"{name}.mci"))
+        assert f.get("INST0micnt") == 1, name
+        assert set(f.get("INST0pool0nchn")) == ({2} if name in ("16 Crash", "20 Ride") else {1}), name
+        assert max(abs(v) for v in mci.sample(f, 0)) > 0, name
+
+
+def test_separate_mics_with_room_only(tmp_path):
+    """Overheads silent but the room recorded: still separate mics."""
+    kit = mic_kit(tmp_path, length=1000, gains=(1.0, 0, 0, 0.3, 0.35))
+    _, _, log = convert_both(tmp_path, kit)
+    assert "separate mics" in log
+    assert "recorded nothing" not in log
 
 
 def test_separate_mics_must_not_mix_with_plain_hits(tmp_path):

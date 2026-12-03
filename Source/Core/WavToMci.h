@@ -189,6 +189,11 @@ public:
     static mci::Samples readWav (const juce::MemoryBlock&, bool keepMics = false);
     /** The channel count in a WAV's fmt chunk (0 when there is none). */
     static int wavChannels (const juce::MemoryBlock&);
+    /** Whether a separate-mics WAV has any sound on its overheads or room (channels 1-4). Both
+        are silent when the plugin sends nothing to the outputs picked for them (its mics all on
+        the main output, picked as the close mics): kept as mics, the instrument would then be
+        its close channel alone. */
+    static bool micsCarrySound (const juce::MemoryBlock&);
 
     static mci::MciFile build (const Piece&, const Input&, const juce::String& name, bool choke, bool hatAsRide,
                                const std::function<void (const juce::String&)>& log,

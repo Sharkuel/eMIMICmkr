@@ -232,6 +232,17 @@ def read_wav(data: bytes, keep_mics: bool = False) -> list[int]:
     return vals
 
 
+def mics_carry_sound(data: bytes) -> bool:
+    """Whether a separate-mics WAV has any sound on its overheads or room (channels 1-4).
+
+    Both are silent when the plugin sends nothing to the outputs picked for them (its mics all
+    on the main output, picked as the close mics): kept as mics, the instrument would then be
+    its close channel alone.
+    """
+    vals = read_wav(data, True)
+    return any(v for i, v in enumerate(vals) if i % mci.RECORDED_MICS)
+
+
 HAT_HEADS = ("HATS", "HAT", "HIHAT", "HIHATS", "HH")
 
 
@@ -459,6 +470,11 @@ def build(piece: Piece, src: Source, name: str, choke: bool = True, log=print,
     # Recorded with separate mics (five-channel WAVs): kept apart unless mix_mics.
     first = next(h for hits in piece.zones.values() for h in hits)
     mics = not mix_mics and wav_channels(src.read(first.path)) == mci.RECORDED_MICS
+    # Overheads and room silent in every zone's loudest hit: the close channel is all there is.
+    if mics and not any(mics_carry_sound(src.read(max(hits, key=lambda h: h.velocity).path))
+                        for hits in piece.zones.values() if hits):
+        mics = False
+        log(f"  {name}: the overheads and room recorded nothing, built as one mix")
     ch = mci.RECORDED_MICS if mics else 1
     if mics:
         log(f"  {name}: separate mics (close, overheads, room)")
