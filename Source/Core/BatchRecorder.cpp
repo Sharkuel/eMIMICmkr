@@ -368,6 +368,15 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
 
     int written = 0, kept = 0;
     juce::StringArray silent, failed;
+    // Separate mics: whether the outputs picked for the overheads and the room ever sounded.
+    const auto& mics = settings.render.mics;
+    bool overheadsHeard = false, roomHeard = false;
+    auto heard = [] (const juce::AudioBuffer<float>& hit, int first)
+    {
+        return hit.getNumChannels() > first + 1
+               && (hit.getMagnitude (first, 0, hit.getNumSamples()) > 0.0f
+                   || hit.getMagnitude (first + 1, 0, hit.getNumSamples()) > 0.0f);
+    };
 
     HitRenderer renderer (plugin, settings.render);
     const auto borrowings = borrowingsFor (jobs, zones, map, settings, root, plugin.getName(), renderer);
@@ -411,6 +420,8 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
                 ++silentHits;
                 continue;
             }
+            overheadsHeard = overheadsHeard || heard (hit, 1);
+            roomHeard = roomHeard || heard (hit, 3);
             if (const auto b = borrowings.find (zone.piece); b != borrowings.end())
                 hit.applyGain (b->second.gain);
             if (writeWav (file, hit, settings.render.sampleRate))
@@ -449,6 +460,15 @@ juce::String BatchRecorder::record (juce::AudioPluginInstance& plugin, const Kit
         report << "\n" << b.note;
     if (! silent.isEmpty())
         report << "\nNo sound from: " << silent.joinIntoString (", ") << ".";
+    juce::StringArray quiet;
+    if (written > 0 && mics.overheads >= 0 && ! overheadsHeard)
+        quiet.add ("overheads");
+    if (written > 0 && mics.room >= 0 && ! roomHeard)
+        quiet.add ("room");
+    if (! quiet.isEmpty())
+        report << "\nThe outputs picked for the " << quiet.joinIntoString (" and the ") << " recorded nothing: in "
+               << plugin.getName() << ", send those mics to them (or pick One mix under Mics). Pieces with no "
+                  "overheads or room are built as one mix.";
     if (! failed.isEmpty())
         report << "\nCould not write to: " << failed.joinIntoString (", ") << ".";
     return report;

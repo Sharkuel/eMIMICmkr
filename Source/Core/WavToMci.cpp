@@ -830,6 +830,15 @@ mci::Samples WavToMci::readWav (const juce::MemoryBlock& block, bool keepMics)
     return out;
 }
 
+bool WavToMci::micsCarrySound (const juce::MemoryBlock& block)
+{
+    const auto vals = readWav (block, true);
+    for (size_t i = 0; i < vals.size(); ++i)
+        if (i % (size_t) mci::recordedMics != 0 && vals[i] != 0)
+            return true;
+    return false;
+}
+
 //==============================================================================
 static bool ringsOpen (const juce::String& family, const juce::String& zone)
 {
@@ -905,6 +914,21 @@ mci::MciFile WavToMci::build (const Piece& piece, const Input& src, const juce::
             mics = ! mixMics && wavChannels (src.read (hits.front().path)) == mci::recordedMics;
             break;
         }
+    // Overheads and room silent in every zone's loudest hit: the close channel is all there is.
+    if (mics)
+    {
+        mics = false;
+        for (const auto& [key, hits] : piece.zones)
+            if (! hits.empty())
+            {
+                const auto loudest = std::max_element (hits.begin(), hits.end(),
+                                                       [] (const Hit& a, const Hit& b) { return a.velocity < b.velocity; });
+                if ((mics = micsCarrySound (src.read (loudest->path))))
+                    break;
+            }
+        if (! mics)
+            log ("  " + name + ": the overheads and room recorded nothing, built as one mix");
+    }
     const int ch = mics ? mci::recordedMics : 1;
     if (mics)
         log ("  " + name + ": separate mics (close, overheads, room)");
