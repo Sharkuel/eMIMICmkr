@@ -792,6 +792,42 @@ bool bfd3CustomCrashIsNoTom()
     return ok;
 }
 
+/** A BFD3 hi-hat's bell ("Bell Tip" in BFD3's key map) is read as the hat's bell, the tip before the
+    shank, and articulations the hat has nothing for are listed to tick instead of dropped. */
+bool bfd3HatBellReads()
+{
+    const juce::String xml =
+        "<root SourceEngine=\"BFD3\"><BFD2Kit>"
+        "<VString name=\"kit_slot_2\">Meinl Cymbals/Hihat</VString>"
+        "<BFD2KitPiece name=\"kp_slot_2\">"
+        "<BFD2Artic name=\"artic_0_ClosedT\" artic_name=\"ClosedT\"/>"
+        "<BFD2Artic name=\"artic_6_ClosedS\" artic_name=\"ClosedS\"/>"
+        "<BFD2Artic name=\"artic_7_Pedal\" artic_name=\"Pedal\"/>"
+        "<BFD2Artic name=\"artic_11_BellS\" artic_name=\"BellS\"/>"
+        "<BFD2Artic name=\"artic_14_BellT\" artic_name=\"BellT\"/>"
+        "<BFD2Artic name=\"artic_20_VarT\" artic_name=\"VarT\"/>"
+        "</BFD2KitPiece></BFD2Kit><BFD2MidiMap>";
+    juce::String map;
+    for (const auto& [note, artic] : { std::pair { 30, 0 }, { 37, 6 }, { 32, 7 }, { 18, 11 }, { 58, 14 }, { 22, 20 } })
+        map << "<VObjectArray name=\"midi_note_" << note << "\"><MIDIMapElement note=\"" << note << "\">"
+            << "<RequestedArticulationID slot=\"2\" artic=\"" << artic << "\"/></MIDIMapElement></VObjectArray>";
+    juce::String error;
+    const auto m = emk::KitMap::fromBfd3 (xml + map + "</BFD2MidiMap></root>", error);
+    auto zoneOf = [&] (int note)
+    {
+        for (const auto& z : m.zones)
+            if (z.note == note)
+                return z.piece + "|" + z.label + "|" + (z.enabled ? "on" : "off");
+        return juce::String();
+    };
+    const bool ok = zoneOf (58) == "Hi-Hat|HATS BELL CLOSED|on" && zoneOf (18) == "Hi-Hat|HATS BELLS|off"
+                    && zoneOf (22) == "Hi-Hat|HATS VART|off" && zoneOf (30) == "Hi-Hat|HATS BOW CLOSED|on"
+                    && zoneOf (32) == "Hi-Hat|HATS PEDAL CLOSED|on";
+    if (! ok)
+        std::printf ("bfd3HatBellReads failed: '%s' '%s' '%s'\n", zoneOf (58).toRawUTF8(), zoneOf (18).toRawUTF8(), zoneOf (22).toRawUTF8());
+    return ok;
+}
+
 bool mlDrumsKitReads()
 {
     const juce::String params = "<?xml version=\"1.0\"?> <PARAMS instrument0=\"1\" instrument1=\"27\" "
@@ -1535,7 +1571,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && borrowedZoneMatches (root) && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && bfd3HatBellReads() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && borrowedZoneMatches (root) && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;
