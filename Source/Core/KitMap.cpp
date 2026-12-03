@@ -738,6 +738,7 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
     std::map<int, juce::String> items;
     std::map<int, std::vector<int>> artics;   // slot -> its loaded articulations
     std::set<int> mappedSlots;
+    std::set<std::pair<int, int>> mappedArtics;
     std::vector<int> freeNotes, grooveNotes;
     forEachElement (*xml, [&] (const juce::XmlElement& e)
     {
@@ -756,13 +757,17 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
             const auto* element = e.getChildByName ("MIDIMapElement");
             const auto* req = element != nullptr ? element->getChildByName ("RequestedArticulationID") : nullptr;
             if (req != nullptr)
+            {
                 mappedSlots.insert (req->getIntAttribute ("slot"));
+                mappedArtics.insert ({ req->getIntAttribute ("slot"), req->getIntAttribute ("artic") });
+            }
             else if (element != nullptr && element->getBoolAttribute ("isgrv"))
                 grooveNotes.push_back (note);
             else
                 freeNotes.push_back (note);
         }
     });
+    const auto plainFree = freeNotes.size();
     freeNotes.insert (freeNotes.end(), grooveNotes.begin(), grooveNotes.end());
 
     std::vector<std::pair<int, int>> wanted;   // (slot, articulation) without a note
@@ -770,6 +775,13 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
         if (slot >= 0 && mappedSlots.count (slot) == 0)
             for (const int artic : artics[slot])
                 wanted.emplace_back (slot, artic);
+    // Then what a mapped drum's map leaves out, a hi-hat's Bell Tip in an e-kit map say, from
+    // the free notes left (never a groove note: the drum already plays).
+    for (const auto& [slot, item] : items)
+        if (slot >= 0 && mappedSlots.count (slot) > 0)
+            for (const int artic : artics[slot])
+                if (mappedArtics.count ({ slot, artic }) == 0 && wanted.size() < plainFree)
+                    wanted.emplace_back (slot, artic);
     if (wanted.empty() || freeNotes.empty())
         return {};
 
@@ -920,16 +932,49 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
             static const std::pair<const char*, const char*> steps[] {
                 { "Closed", "CLOSED" }, { "Quarter", "OPEN1" }, { "Half", "OPEN2" }, { "Threeq", "OPEN3" }, { "Open", "OPEN4" },
             };
+            std::set<int> used;
+            std::set<juce::String> labels;
+            auto addOnce = [&] (const juce::String& label, int artic)
+            {
+                if (labels.insert (label).second)
+                {
+                    add ("Hi-Hat", label, artic, true);
+                    used.insert (artic);
+                }
+            };
             for (const auto& [area, label] : { std::pair { "T", "BOW" }, std::pair { "S", "EDGE" } })
                 for (const auto& [bfd, step] : steps)
                     for (const auto& [artic, artName] : artics[slot])
                         if (artName == juce::String (bfd) + area)
-                            add ("Hi-Hat", juce::String ("HATS ") + label + " " + step, artic, true);
+                            addOnce (juce::String ("HATS ") + label + " " + step, artic);
             for (const auto& [artic, artName] : artics[slot])
                 if (artName == "Pedal")
-                    add ("Hi-Hat", "HATS PEDAL CLOSED", artic, true);
+                    addOnce ("HATS PEDAL CLOSED", artic);
                 else if (artName == "Splash")
-                    add ("Hi-Hat", "HATS FOOT SPLASH", artic, true);
+                    addOnce ("HATS FOOT SPLASH", artic);
+            // Some hats have a bell ("Bell Tip" in BFD3's key map). It goes in the hat's third pedal
+            // zone, which Mimic OS 2's 3-zone hi-hat pad (type hihat3) plays on bell hits. A bell
+            // played with the tip wins over one played with the shank; one named for an openness
+            // ("HalfBell") takes that step, anything else counts as closed.
+            auto bellStep = [&] (const juce::String& artName) -> juce::String
+            {
+                for (const auto& [bfd, step] : steps)
+                    if (artName.startsWithIgnoreCase (bfd))
+                        return step;
+                return "CLOSED";
+            };
+            auto isShank = [] (const juce::String& artName)
+            {
+                return artName.containsIgnoreCase ("shank") || artName.endsWith ("S");
+            };
+            for (const bool shank : { false, true })
+                for (const auto& [artic, artName] : artics[slot])
+                    if (artName.containsIgnoreCase ("bell") && isShank (artName) == shank && used.count (artic) == 0)
+                        addOnce ("HATS BELL " + bellStep (artName), artic);
+            // Anything else (a second bell, a "Variable" tip...): there to listen to and tick.
+            for (const auto& [artic, artName] : artics[slot])
+                if (used.count (artic) == 0)
+                    add ("Hi-Hat", "HATS " + artName.toUpperCase().retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "), artic, false);
         }
         else
         {
