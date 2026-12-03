@@ -738,6 +738,7 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
     std::map<int, juce::String> items;
     std::map<int, std::vector<int>> artics;   // slot -> its loaded articulations
     std::set<int> mappedSlots;
+    std::set<std::pair<int, int>> mappedArtics;
     std::vector<int> freeNotes, grooveNotes;
     forEachElement (*xml, [&] (const juce::XmlElement& e)
     {
@@ -756,13 +757,17 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
             const auto* element = e.getChildByName ("MIDIMapElement");
             const auto* req = element != nullptr ? element->getChildByName ("RequestedArticulationID") : nullptr;
             if (req != nullptr)
+            {
                 mappedSlots.insert (req->getIntAttribute ("slot"));
+                mappedArtics.insert ({ req->getIntAttribute ("slot"), req->getIntAttribute ("artic") });
+            }
             else if (element != nullptr && element->getBoolAttribute ("isgrv"))
                 grooveNotes.push_back (note);
             else
                 freeNotes.push_back (note);
         }
     });
+    const auto plainFree = freeNotes.size();
     freeNotes.insert (freeNotes.end(), grooveNotes.begin(), grooveNotes.end());
 
     std::vector<std::pair<int, int>> wanted;   // (slot, articulation) without a note
@@ -770,6 +775,13 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
         if (slot >= 0 && mappedSlots.count (slot) == 0)
             for (const int artic : artics[slot])
                 wanted.emplace_back (slot, artic);
+    // Then what a mapped drum's map leaves out, a hi-hat's Bell Tip in an e-kit map say, from
+    // the free notes left (never a groove note: the drum already plays).
+    for (const auto& [slot, item] : items)
+        if (slot >= 0 && mappedSlots.count (slot) > 0)
+            for (const int artic : artics[slot])
+                if (mappedArtics.count ({ slot, artic }) == 0 && wanted.size() < plainFree)
+                    wanted.emplace_back (slot, artic);
     if (wanted.empty() || freeNotes.empty())
         return {};
 

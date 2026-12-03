@@ -2287,15 +2287,16 @@ void MainComponent::readNoteNames()
     juce::MemoryBlock state;
     plugin->getStateInformation (state);
     juce::String sd3Note, bfd3Mapped;
-    // Drums loaded into BFD3 slots its MIDI map leaves out get free notes, so they can be recorded.
+    // Drums loaded into BFD3 slots its MIDI map leaves out, and articulations it leaves out of the
+    // drums it plays, get free notes, so they can be recorded.
     int newNotes = 0;
     if (auto everyDrum = emk::KitMap::bfd3WithEveryDrumMapped (state, newNotes); newNotes > 0)
     {
         plugin->setStateInformation (everyDrum.getData(), (int) everyDrum.getSize());
         state.reset();
         plugin->getStateInformation (state);
-        bfd3Mapped = "Gave " + juce::String (newNotes) + " notes in BFD3's MIDI map to drums that had none "
-                     "(free notes first, then groove notes). ";
+        bfd3Mapped = "Gave " + juce::String (newNotes) + " notes in BFD3's MIDI map to drums and articulations "
+                     "(a hi-hat's bell, say) that had none: free notes first, groove notes only for drums with no note. ";
     }
     juce::String error;
     bool pluginKit = false;

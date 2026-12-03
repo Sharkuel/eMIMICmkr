@@ -151,8 +151,10 @@ public:
 
     /** A BFD3 plugin state with a note for every articulation of the drums its MIDI map leaves
         out (drums loaded into extra slots), so they can be recorded. Free notes are used first,
-        then the notes that start grooves. Hand the result to the plugin's setStateInformation.
-        Empty when the state isn't BFD3's or every drum already has notes; mapped counts the
+        then the notes that start grooves. Articulations the map leaves out of drums it does play
+        (an e-kit map's hi-hat bell) then get the free notes left, never a groove note. Hand the
+        result to the plugin's setStateInformation. Empty when the state isn't BFD3's or every
+        articulation already has a note; mapped counts the
         notes given. */
     static juce::MemoryBlock bfd3WithEveryDrumMapped (const juce::MemoryBlock& state, int& mapped);
 
