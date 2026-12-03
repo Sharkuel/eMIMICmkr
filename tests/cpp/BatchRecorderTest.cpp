@@ -830,6 +830,50 @@ bool bfd3HatBellStepsRead()
     return ok;
 }
 
+/** A saved BFD3 state lists a hat's articulations 0-10, 13 and 14 but not its bell's openings
+    (15 OpenB ... 19 ClosedB), though the map plays them (Zildjian New Beats-Mastersound Hihat):
+    they still read as the hat's bell, and get free notes when the map leaves them out. */
+bool bfd3HatBellStepsUnlisted()
+{
+    const juce::String kit = "<root SourceEngine=\"BFD3\"><BFD2Kit>"
+        "<VString name=\"kit_slot_2\">BFD3 Kit 1/Zildjian New Beats-Mastersound Hihat</VString>"
+        "<BFD2KitPiece name=\"kp_slot_2\"><BFD2Artic name=\"artic_8_ClosedT\" artic_name=\"ClosedT\"/>"
+        "<BFD2Artic name=\"artic_10_Pedal\" artic_name=\"Pedal\"/><BFD2Artic name=\"artic_14_BellT\" artic_name=\"BellT\"/>"
+        "</BFD2KitPiece></BFD2Kit><BFD2MidiMap info_name=\"BFD 3.0\">";
+    auto note = [] (int n, int artic)
+    {
+        return "<VObjectArray name=\"midi_note_" + juce::String (n) + "\"><MIDIMapElement note=\"" + juce::String (n)
+               + "\" isgrv=\"false\"><RequestedArticulationID name=\"req_artic\" slot=\"2\" artic=\"" + juce::String (artic)
+               + "\"/></MIDIMapElement></VObjectArray>";
+    };
+    const auto base = note (30, 8) + note (32, 10) + note (58, 14);
+    // Mapped in BFD3, as Alexandre did by hand.
+    juce::String error;
+    const auto m = emk::KitMap::fromBfd3 (kit + base + note (3, 15) + note (4, 16) + note (5, 17) + note (6, 18) + note (0, 19)
+                                          + "</BFD2MidiMap></root>", error);
+    auto zoneOf = [] (const emk::KitMap& map, const char* label)
+    {
+        for (const auto& z : map.zones)
+            if (z.label == label)
+                return juce::String (z.note) + (z.enabled ? " on" : " off");
+        return juce::String ("none");
+    };
+    bool ok = zoneOf (m, "HATS BELL OPEN4") == "3 on" && zoneOf (m, "HATS BELL OPEN3") == "4 on" && zoneOf (m, "HATS BELL OPEN2") == "5 on"
+              && zoneOf (m, "HATS BELL OPEN1") == "6 on" && zoneOf (m, "HATS BELL CLOSED") == "0 on" && zoneOf (m, "HATS BELLT") == "58 off";
+    // Left out of the map: Read plugin gives them free notes.
+    int mapped = 0;
+    const auto every = emk::KitMap::bfd3WithEveryDrumMapped (bfd3State (kit + "<VObjectArray name=\"midi_note_1\"/><VObjectArray name=\"midi_note_2\"/>"
+        "<VObjectArray name=\"midi_note_3\"/><VObjectArray name=\"midi_note_4\"/><VObjectArray name=\"midi_note_5\"/>" + base
+        + "</BFD2MidiMap></root>"), mapped);
+    const auto e = emk::KitMap::fromBfd3 (emk::KitMap::bfd3TextIn (every), error);
+    ok = ok && mapped == 5 && zoneOf (e, "HATS BELL OPEN4") == "1 on" && zoneOf (e, "HATS BELL CLOSED") == "5 on"
+         && zoneOf (e, "HATS BELLT") == "58 off";
+    if (! ok)
+        std::printf ("bfd3HatBellStepsUnlisted failed (mapped %d: %s, %s, %s)\n", mapped, zoneOf (m, "HATS BELL OPEN4").toRawUTF8(),
+                     zoneOf (m, "HATS BELL CLOSED").toRawUTF8(), zoneOf (e, "HATS BELL OPEN4").toRawUTF8());
+    return ok;
+}
+
 /** A drum the map plays but whose bell it leaves out (an e-kit map's hi-hat) gets a free note for the
     bell, never a groove note. */
 bool bfd3MapsHatBell()
@@ -1639,7 +1683,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && bfd3HatBellReads() && bfd3MapsHatBell() && bfd3HatBellStepsRead() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && borrowedZoneMatches (root) && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && bfd3HatBellReads() && bfd3MapsHatBell() && bfd3HatBellStepsRead() && bfd3HatBellStepsUnlisted() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && borrowedZoneMatches (root) && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;
