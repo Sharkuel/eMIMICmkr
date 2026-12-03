@@ -709,6 +709,27 @@ bool isBfd3HatInBetween (const juce::String& artName)
     return step.containsChar ('_') && step.containsOnly ("0123456789_") && juce::String ("TSB").containsChar (artName.getLastCharacter());
 }
 
+/** BFD3 numbers a hi-hat's articulations the same on every hat (0 OpenT ... 14 BellT, then the
+    bell's openings), but a kit piece lists only some of them: a saved state names 0-10, 13 and 14
+    and leaves out the bell's openings, 15 OpenB to 19 ClosedB, even when the map plays them
+    (Zildjian New Beats-Mastersound Hihat, Alexandre's state 2026-12-03). */
+const std::pair<int, const char*> bfd3HatBellSteps[] {
+    { 15, "OpenB" }, { 16, "ThreeqB" }, { 17, "HalfB" }, { 18, "QuarterB" }, { 19, "ClosedB" },
+};
+
+/** Gives a BFD3 hi-hat (a slot with ClosedT) that has a bell (BellT) names for its bell's
+    openings when the kit piece leaves them out. */
+void addBfd3HatBellSteps (std::map<int, juce::String>& articNames)
+{
+    const auto has = [&articNames] (const char* name)
+    {
+        return std::any_of (articNames.begin(), articNames.end(), [name] (const auto& a) { return a.second == name; });
+    };
+    if (has ("ClosedT") && has ("BellT"))
+        for (const auto& [artic, name] : bfd3HatBellSteps)
+            articNames.insert ({ artic, name });
+}
+
 /** A hi-hat's bell: ClosedB...OpenB (Zildjian A New Beat HH), or one named for it ("Bell Tip"). */
 bool isBfd3HatBell (const juce::String& artName)
 {
@@ -789,6 +810,19 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
     });
     const auto plainFree = freeNotes.size();
     freeNotes.insert (freeNotes.end(), grooveNotes.begin(), grooveNotes.end());
+    for (auto& [slot, ids] : artics)
+    {
+        std::map<int, juce::String> names;
+        for (const int artic : ids)
+            names[artic] = articNames[{ slot, artic }];
+        addBfd3HatBellSteps (names);
+        for (const auto& [artic, name] : names)
+            if (std::find (ids.begin(), ids.end(), artic) == ids.end())
+            {
+                ids.push_back (artic);
+                articNames[{ slot, artic }] = name;
+            }
+    }
 
     std::vector<std::pair<int, int>> wanted;   // (slot, articulation) without a note
     for (const auto& [slot, item] : items)
@@ -872,6 +906,8 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
                     notes.insert ({ { req->getIntAttribute ("slot"), req->getIntAttribute ("artic") }, e.getIntAttribute ("note") });
         });
     items.erase (-1);
+    for (auto& [slot, names] : artics)
+        addBfd3HatBellSteps (names);
     for (auto it = items.begin(); it != items.end();)
         it = it->second.isEmpty() ? items.erase (it) : std::next (it);
     if (items.empty())
@@ -964,9 +1000,12 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
             std::set<juce::String> labels;
             auto addOnce = [&] (const juce::String& label, int artic)
             {
-                if (labels.insert (label).second)
+                // Only an articulation with a note takes the row: one the map leaves out leaves it
+                // to the next ("BellT" when ClosedB has no note).
+                const int before = m.zones.size();
+                if (labels.count (label) == 0 && (add ("Hi-Hat", label, artic, true), m.zones.size() > before))
                 {
-                    add ("Hi-Hat", label, artic, true);
+                    labels.insert (label);
                     used.insert (artic);
                 }
             };
