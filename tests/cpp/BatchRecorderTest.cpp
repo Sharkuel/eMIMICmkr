@@ -758,6 +758,52 @@ bool bfd3MapsEveryDrum()
     return ok;
 }
 
+/** A hi-hat with a bell (Zildjian A New Beat HH: ClosedB...OpenB, articulations 15-19): BFD3's own
+    map plays its tip, shank and pedal but leaves the bell out, so the bell gets free notes and
+    reads as the hat's bell zones. */
+bool bfd3HatBellReads()
+{
+    juce::MemoryBlock inner;
+    const juce::String xml = "<root SourceEngine=\"BFD3\"><BFD2Kit>"
+        "<VString name=\"kit_slot_2\">ZAF1 Kit/Zildjian 14in A New Beat HH</VString>"
+        "<BFD2KitPiece name=\"kp_slot_2\"><BFD2Artic name=\"artic_8_ClosedT\" artic_name=\"ClosedT\"/>"
+        "<BFD2Artic name=\"artic_10_Pedal\" artic_name=\"Pedal\"/><BFD2Artic name=\"artic_15_OpenB\" artic_name=\"OpenB\"/>"
+        "<BFD2Artic name=\"artic_19_ClosedB\" artic_name=\"ClosedB\"/><BFD2Artic name=\"artic_23_7_8B\" artic_name=\"7_8B\"/></BFD2KitPiece></BFD2Kit>"
+        "<BFD2MidiMap info_name=\"BFD 3.0\">"
+        "<VObjectArray name=\"midi_note_1\"/><VObjectArray name=\"midi_note_2\"/><VObjectArray name=\"midi_note_3\"/>"
+        "<VObjectArray name=\"midi_note_30\"><MIDIMapElement note=\"30\" isgrv=\"false\">"
+        "<RequestedArticulationID name=\"req_artic\" slot=\"2\" artic=\"8\"/></MIDIMapElement></VObjectArray>"
+        "<VObjectArray name=\"midi_note_32\"><MIDIMapElement note=\"32\" isgrv=\"false\">"
+        "<RequestedArticulationID name=\"req_artic\" slot=\"2\" artic=\"10\"/></MIDIMapElement></VObjectArray>"
+        "</BFD2MidiMap></root>";
+    inner.append ("BFDstate\x0c\0\0\0\0\0\0\0\x01\0\0\0", 16);
+    inner.append (xml.toRawUTF8(), xml.getNumBytesAsUTF8());
+    const auto outer = "<?xml version=\"1.0\" encoding=\"UTF-8\"?> <VST3PluginState><IComponent>"
+                       + inner.toBase64Encoding() + "</IComponent></VST3PluginState>";
+    juce::MemoryBlock state;
+    const auto size = (juce::uint32) outer.getNumBytesAsUTF8();
+    state.append ("VC2!", 4);
+    state.append (&size, 4);
+    state.append (outer.toRawUTF8(), size);
+    int mapped = 0;
+    const auto everyBell = emk::KitMap::bfd3WithEveryDrumMapped (state, mapped);
+    juce::String error;
+    const auto m = emk::KitMap::fromBfd3 (emk::KitMap::bfd3TextIn (everyBell), error);
+    auto noteOf = [&] (const char* label)
+    {
+        for (const auto& z : m.zones)
+            if (z.label == label)
+                return z.note;
+        return -1;
+    };
+    // OpenB (15) then ClosedB (19) on the free notes 1 and 2; the in-between 7_8B stays out.
+    const bool ok = mapped == 2 && error.isEmpty() && noteOf ("HATS BOW CLOSED") == 30 && noteOf ("HATS PEDAL CLOSED") == 32
+                    && noteOf ("HATS BELL OPEN4") == 1 && noteOf ("HATS BELL CLOSED") == 2;
+    if (! ok)
+        std::printf ("bfd3HatBellReads failed (mapped %d, error '%s')\n", mapped, error.toRawUTF8());
+    return ok;
+}
+
 /** An ML Drums kit, as a VST3 host saves its state: the plugin's own XML in base64 under
     IComponent (ML_DRUMS_STATE names a real state file). */
 /** Cymbal names hiding "tom" ("A-Custom") stay cymbals; real toms are still toms. */
@@ -1535,7 +1581,7 @@ int main (int argc, char** argv)
                     && calls == enabled * settings.hitsPerZone
                     && plugin.ccCount > 0 && plugin.ccCount <= 11
                     && sounding.size() == 51 && sounding.getFirst() == 20 && sounding.getLast() == 70
-                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && borrowedZoneMatches (root) && queueKeepsKits (root) && infoOk;
+                    && csvOk && badError.isNotEmpty() && limitsOk && namesOk && setOk && liveHostWorks() && soundPrintsMatch() && sd3KitReads() && bfd3KitReads() && bfd3MapsEveryDrum() && bfd3HatBellReads() && bfd3CustomCrashIsNoTom() && modoKitReads() && ugritoneKitReads() && mlDrumsKitReads() && soundworksKitReads() && addictiveKitReads() && mdlToneMapReads() && kontaktLibrariesRead() && mimicDriveSends (root) && separateMicsRecord (root) && resumeKeepsWhatWasRecorded (root) && pieceDefaultsRecord (root) && recordedWavsRemoved (root) && hatOpeningsChange() && hatPadBuilds (root) && borrowedZoneMatches (root) && queueKeepsKits (root) && infoOk;
     std::printf ("velocities %s, name \"%s\"\n%s\n", juce::String (v[1]).toRawUTF8(),
                  emk::BatchRecorder::safeName ("A - B/C").toRawUTF8(), ok ? "OK" : "FAILED");
     return ok ? 0 : 1;

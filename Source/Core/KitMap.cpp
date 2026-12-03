@@ -737,7 +737,9 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
         return {};
     std::map<int, juce::String> items;
     std::map<int, std::vector<int>> artics;   // slot -> its loaded articulations
+    std::set<std::pair<int, int>> hatBells;    // (slot, articulation) of a hi-hat's bell: ClosedB...OpenB
     std::set<int> mappedSlots;
+    std::set<std::pair<int, int>> mappedArtics;
     std::vector<int> freeNotes, grooveNotes;
     forEachElement (*xml, [&] (const juce::XmlElement& e)
     {
@@ -748,7 +750,12 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
             forEachElement (e, [&] (const juce::XmlElement& a)
             {
                 if (a.hasTagName ("BFD2Artic") && a.getStringAttribute ("name").startsWith ("artic_"))
-                    artics[name.getTrailingIntValue()].push_back (a.getStringAttribute ("name").fromFirstOccurrenceOf ("_", false, false).getIntValue());
+                {
+                    const int artic = a.getStringAttribute ("name").fromFirstOccurrenceOf ("_", false, false).getIntValue();
+                    artics[name.getTrailingIntValue()].push_back (artic);
+                    if (juce::StringArray { "ClosedB", "QuarterB", "HalfB", "ThreeqB", "OpenB" }.contains (a.getStringAttribute ("artic_name")))
+                        hatBells.insert ({ name.getTrailingIntValue(), artic });
+                }
             });
         else if (e.hasTagName ("VObjectArray") && name.startsWith ("midi_note_"))
         {
@@ -756,7 +763,10 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
             const auto* element = e.getChildByName ("MIDIMapElement");
             const auto* req = element != nullptr ? element->getChildByName ("RequestedArticulationID") : nullptr;
             if (req != nullptr)
+            {
                 mappedSlots.insert (req->getIntAttribute ("slot"));
+                mappedArtics.insert ({ req->getIntAttribute ("slot"), req->getIntAttribute ("artic") });
+            }
             else if (element != nullptr && element->getBoolAttribute ("isgrv"))
                 grooveNotes.push_back (note);
             else
@@ -770,6 +780,10 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
         if (slot >= 0 && mappedSlots.count (slot) == 0)
             for (const int artic : artics[slot])
                 wanted.emplace_back (slot, artic);
+    // BFD3's own map gives a hi-hat's tip, shank and pedal notes but none to its bell.
+    for (const auto& bell : hatBells)
+        if (mappedSlots.count (bell.first) != 0 && mappedArtics.count (bell) == 0)
+            wanted.push_back (bell);
     if (wanted.empty() || freeNotes.empty())
         return {};
 
@@ -916,11 +930,12 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
         }
         else if (family == "hats")
         {
-            // BFD3 plays each openness from its own note: Tip (bow) and Shank (edge), Closed to Open.
+            // BFD3 plays each openness from its own note: Tip (bow), Shank (edge) and, on hats that
+            // have one, Bell, Closed to Open.
             static const std::pair<const char*, const char*> steps[] {
                 { "Closed", "CLOSED" }, { "Quarter", "OPEN1" }, { "Half", "OPEN2" }, { "Threeq", "OPEN3" }, { "Open", "OPEN4" },
             };
-            for (const auto& [area, label] : { std::pair { "T", "BOW" }, std::pair { "S", "EDGE" } })
+            for (const auto& [area, label] : { std::pair { "T", "BOW" }, std::pair { "S", "EDGE" }, std::pair { "B", "BELL" } })
                 for (const auto& [bfd, step] : steps)
                     for (const auto& [artic, artName] : artics[slot])
                         if (artName == juce::String (bfd) + area)
