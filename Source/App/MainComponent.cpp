@@ -2293,8 +2293,9 @@ void MainComponent::readNoteNames()
     if (auto everyDrum = emk::KitMap::bfd3WithEveryDrumMapped (state, newNotes); newNotes > 0)
     {
         plugin->setStateInformation (everyDrum.getData(), (int) everyDrum.getSize());
-        state.reset();
-        plugin->getStateInformation (state);
+        // Read the kit from the state just handed over: BFD3 may still be loading it, and asking
+        // for its state now can return the old map, without the new notes.
+        state = everyDrum;
         bfd3Mapped = "Gave " + juce::String (newNotes) + " notes in BFD3's MIDI map to drums and articulations "
                      "(a hi-hat's bell, say) that had none: free notes first, groove notes only for drums with no note. ";
     }
