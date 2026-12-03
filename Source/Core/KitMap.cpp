@@ -701,6 +701,21 @@ const int bfd3DefaultMap[][3] {
 };
 constexpr int bfd3Choke = 8000;   // the articulation BFD3's map uses for grabbing a cymbal
 
+/** A BFD3 hi-hat's in-between opening, "1_8T" or "7_8B": the Mimic's hat takes five steps
+    (Closed, Quarter, Half, Threeq, Open), so these stay out. */
+bool isBfd3HatInBetween (const juce::String& artName)
+{
+    const auto step = artName.dropLastCharacters (1);
+    return step.containsChar ('_') && step.containsOnly ("0123456789_") && juce::String ("TSB").containsChar (artName.getLastCharacter());
+}
+
+/** A hi-hat's bell: ClosedB...OpenB (Zildjian A New Beat HH), or one named for it ("Bell Tip"). */
+bool isBfd3HatBell (const juce::String& artName)
+{
+    return juce::StringArray { "ClosedB", "QuarterB", "HalfB", "ThreeqB", "OpenB" }.contains (artName)
+        || artName.containsIgnoreCase ("bell");
+}
+
 void forEachElement (const juce::XmlElement& e, const std::function<void (const juce::XmlElement&)>& f)
 {
     f (e);
@@ -737,6 +752,7 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
         return {};
     std::map<int, juce::String> items;
     std::map<int, std::vector<int>> artics;   // slot -> its loaded articulations
+    std::map<std::pair<int, int>, juce::String> articNames;
     std::set<int> mappedSlots;
     std::set<std::pair<int, int>> mappedArtics;
     std::vector<int> freeNotes, grooveNotes;
@@ -749,7 +765,11 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
             forEachElement (e, [&] (const juce::XmlElement& a)
             {
                 if (a.hasTagName ("BFD2Artic") && a.getStringAttribute ("name").startsWith ("artic_"))
-                    artics[name.getTrailingIntValue()].push_back (a.getStringAttribute ("name").fromFirstOccurrenceOf ("_", false, false).getIntValue());
+                {
+                    const int artic = a.getStringAttribute ("name").fromFirstOccurrenceOf ("_", false, false).getIntValue();
+                    artics[name.getTrailingIntValue()].push_back (artic);
+                    articNames[{ name.getTrailingIntValue(), artic }] = a.getStringAttribute ("artic_name");
+                }
             });
         else if (e.hasTagName ("VObjectArray") && name.startsWith ("midi_note_"))
         {
@@ -775,13 +795,20 @@ juce::MemoryBlock KitMap::bfd3WithEveryDrumMapped (const juce::MemoryBlock& stat
         if (slot >= 0 && mappedSlots.count (slot) == 0)
             for (const int artic : artics[slot])
                 wanted.emplace_back (slot, artic);
-    // Then what a mapped drum's map leaves out, a hi-hat's Bell Tip in an e-kit map say, from
-    // the free notes left (never a groove note: the drum already plays).
-    for (const auto& [slot, item] : items)
-        if (slot >= 0 && mappedSlots.count (slot) > 0)
-            for (const int artic : artics[slot])
-                if (mappedArtics.count ({ slot, artic }) == 0 && wanted.size() < plainFree)
-                    wanted.emplace_back (slot, artic);
+    // Then what a mapped drum's map leaves out, from the free notes left (never a groove note: the
+    // drum already plays). A hi-hat's bell comes first: BFD3's own map plays the tip, shank and
+    // pedal but not ClosedB...OpenB, and an e-kit map may leave out a Bell Tip. A hat's in-between
+    // openings stay out.
+    for (const bool bells : { true, false })
+        for (const auto& [slot, item] : items)
+            if (slot >= 0 && mappedSlots.count (slot) > 0)
+                for (const int artic : artics[slot])
+                {
+                    const auto& artName = articNames[{ slot, artic }];
+                    if (mappedArtics.count ({ slot, artic }) == 0 && isBfd3HatBell (artName) == bells
+                        && ! isBfd3HatInBetween (artName) && wanted.size() < plainFree)
+                        wanted.emplace_back (slot, artic);
+                }
     if (wanted.empty() || freeNotes.empty())
         return {};
 
@@ -928,7 +955,8 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
         }
         else if (family == "hats")
         {
-            // BFD3 plays each openness from its own note: Tip (bow) and Shank (edge), Closed to Open.
+            // BFD3 plays each openness from its own note: Tip (bow), Shank (edge) and, on hats that
+            // have one (Zildjian A New Beat HH), Bell, Closed to Open.
             static const std::pair<const char*, const char*> steps[] {
                 { "Closed", "CLOSED" }, { "Quarter", "OPEN1" }, { "Half", "OPEN2" }, { "Threeq", "OPEN3" }, { "Open", "OPEN4" },
             };
@@ -942,7 +970,7 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
                     used.insert (artic);
                 }
             };
-            for (const auto& [area, label] : { std::pair { "T", "BOW" }, std::pair { "S", "EDGE" } })
+            for (const auto& [area, label] : { std::pair { "T", "BOW" }, std::pair { "S", "EDGE" }, std::pair { "B", "BELL" } })
                 for (const auto& [bfd, step] : steps)
                     for (const auto& [artic, artName] : artics[slot])
                         if (artName == juce::String (bfd) + area)
@@ -952,7 +980,7 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
                     addOnce ("HATS PEDAL CLOSED", artic);
                 else if (artName == "Splash")
                     addOnce ("HATS FOOT SPLASH", artic);
-            // Some hats have a bell ("Bell Tip" in BFD3's key map). It goes in the hat's third pedal
+            // Other hats have a bell named for it ("Bell Tip" in BFD3's key map). It goes in the hat's third pedal
             // zone, which Mimic OS 2's 3-zone hi-hat pad (type hihat3) plays on bell hits. A bell
             // played with the tip wins over one played with the shank; one named for an openness
             // ("HalfBell") takes that step, anything else counts as closed.
@@ -971,9 +999,10 @@ KitMap KitMap::fromBfd3 (const juce::String& text, juce::String& error)
                 for (const auto& [artic, artName] : artics[slot])
                     if (artName.containsIgnoreCase ("bell") && isShank (artName) == shank && used.count (artic) == 0)
                         addOnce ("HATS BELL " + bellStep (artName), artic);
-            // Anything else (a second bell, a "Variable" tip...): there to listen to and tick.
+            // Anything else (a second bell, a "Variable" tip...): there to listen to and tick. The
+            // in-between openings (1_8T...7_8B) stay out: the Mimic's hat has five steps.
             for (const auto& [artic, artName] : artics[slot])
-                if (used.count (artic) == 0)
+                if (used.count (artic) == 0 && ! isBfd3HatInBetween (artName))
                     add ("Hi-Hat", "HATS " + artName.toUpperCase().retainCharacters ("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "), artic, false);
         }
         else
