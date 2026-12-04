@@ -1413,8 +1413,8 @@ void MainComponent::auditionSelectedZone()
 void MainComponent::showMics()
 {
     const bool on = settings->getBoolValue ("separateMics", false);
-    micsButton.setButtonText (on ? (settings->getBoolValue ("mixMics", false) ? "Mics: separate, built as one"
-                                                                                : "Mics: separate")
+    micsButton.setButtonText (on ? (settings->getBoolValue ("keepMicsApart", false) ? "Mics: separate"
+                                                                                    : "Mics: separate, built as one")
                                  : "Mics: one mix");
 }
 
@@ -1507,9 +1507,10 @@ void MainComponent::chooseMics()
     pick ("micClose", "Close mics", 1);
     pick ("micOverheads", "Overheads", 2);
     pick ("micRoom", "Room", 3);
-    auto mix = std::make_unique<juce::ToggleButton> ("Build them as one mix anyway (for a Mimic that won't play them apart)");
+    // Off by default: the stock Mimic plays an instrument with separate mics on one side.
+    auto mix = std::make_unique<juce::ToggleButton> ("Keep them apart in the instrument (the stock Mimic plays them on one side)");
     mix->setSize (420, 24);
-    mix->setToggleState (settings->getBoolValue ("mixMics", false), juce::dontSendNotification);
+    mix->setToggleState (settings->getBoolValue ("keepMicsApart", false), juce::dontSendNotification);
     w->addCustomComponent (mix.get());
     w->addButton ("Separate mics", 1);
     w->addButton ("One mix", 2);
@@ -1525,7 +1526,7 @@ void MainComponent::chooseMics()
                 settings->setValue (key, juce::isPositiveAndBelow (at, names.size()) ? names[at] : juce::String());
             }
             settings->setValue ("separateMics", true);
-            settings->setValue ("mixMics", mix->getToggleState());
+            settings->setValue ("keepMicsApart", mix->getToggleState());
             const auto m = micBuses();
             setStatus (m.enabled() ? "Separate mics: kits are recorded as close, overhead and room channels."
                                    : "Pick at least one output for the mics.");
@@ -1901,7 +1902,7 @@ juce::String MainComponent::buildMimicFiles (const juce::Array<juce::File>& inpu
 {
     emk::WavToMci::Options options;
     options.stockLimits = light;
-    options.mixMics = settings->getBoolValue ("mixMics", false);
+    options.mixMics = ! settings->getBoolValue ("keepMicsApart", false);
     options.pieces = pieceDefaults();
     options.names = FileSettings::names (*settings);
     options.spreadOpenness = pieceDefaults()[emk::PieceDefaults::hiHat].hatOpenings > 0;
