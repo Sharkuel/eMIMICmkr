@@ -6,6 +6,7 @@
 #include "../Core/MimicImage.h"
 #include "../Core/MimicKit.h"
 #include "../Core/MimicDrive.h"
+#include "../Core/LibraryRename.h"
 #include "../Core/RecordQueue.h"
 #include "PluginScanner.h"
 #include <BinaryData.h>
@@ -1654,8 +1655,71 @@ void MainComponent::showSettings()
                 table.updateContent();
                 table.repaint();
             },
-            [this] { settingsWindow.reset(); });
+            [this] { settingsWindow.reset(); },
+            [this] { renameLibrary(); });
     settingsWindow->toFront (true);
+}
+
+void MainComponent::renameLibrary()
+{
+    const auto drive = mimicDrive();
+    chooser = std::make_unique<juce::FileChooser> ("Pick the folder whose instruments to rename (your Mimic folder renames them on the Mimic)",
+                                                   drive != juce::File() ? drive : outputFolder());
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                          [this, drive] (const juce::FileChooser& c)
+    {
+        const auto folder = c.getResult();
+        if (! folder.isDirectory())
+            return;
+        // The Mimic's kits load its instruments by name and library, so they follow too.
+        juce::Array<juce::File> folders { folder };
+        if (drive != juce::File() && folder.isAChildOf (drive) && drive.getChildFile ("Kits").isDirectory())
+            folders.add (drive.getChildFile ("Kits"));
+
+        auto found = std::make_shared<std::map<juce::String, int>>();
+        runJob ("Reading the libraries", [folders, found] (juce::ThreadWithProgressWindow& w)
+        {
+            *found = emk::LibraryRename::libraries (folders, [&w] (double done)
+                { w.setProgress (done); return ! w.threadShouldExit(); });
+            return juce::String();
+        },
+        [this, folders, folder, found] (const juce::String&)
+        {
+            juce::StringArray names, items;
+            for (const auto& [name, count] : *found)
+                if (name.isNotEmpty())
+                {
+                    names.add (name);
+                    items.add (name + "  (" + juce::String (count) + (count == 1 ? " instrument)" : " instruments)"));
+                }
+            if (names.isEmpty())
+                return setStatus ("No instrument in " + folder.getFullPathName() + " has a library name.");
+
+            renameDialog = std::make_unique<juce::AlertWindow> ("Rename a library",
+                "Gives the instruments of a library in " + folder.getFullPathName() + " a new library name, and their "
+                "names too where the library is part of them. The kits there that load them and the recordings' "
+                "mimic.txt follow.", juce::MessageBoxIconType::NoIcon, this);
+            renameDialog->addComboBox ("from", items, "Library");
+            renameDialog->addTextEditor ("to", {}, "New name");
+            renameDialog->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            renameDialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            renameDialog->enterModalState (true, juce::ModalCallbackFunction::create ([this, folders, names] (int button)
+            {
+                const auto from = names[renameDialog->getComboBoxComponent ("from")->getSelectedItemIndex()];
+                const auto to = renameDialog->getTextEditorContents ("to").trim();
+                juce::MessageManager::callAsync ([this] { renameDialog = nullptr; });
+                if (button != 1 || to.isEmpty() || to == from)
+                    return;
+                runJob ("Renaming " + from + " to " + to, [folders, from, to] (juce::ThreadWithProgressWindow& w)
+                {
+                    const auto report = emk::LibraryRename::rename (folders, from, to, [&w] (double done)
+                        { w.setProgress (done); return ! w.threadShouldExit(); });
+                    return "Renamed the library " + from + " to " + to + ".\n" + report.toString();
+                },
+                [this] (const juce::String& report) { setStatus (report); });
+            }), false);
+        });
+    });
 }
 
 void MainComponent::showQueue()

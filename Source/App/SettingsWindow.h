@@ -7,7 +7,8 @@
 class SettingsWindow : public juce::DocumentWindow
 {
 public:
-    SettingsWindow (juce::PropertiesFile& settings, std::function<void()> onPiecesChange, std::function<void()> onClosed);
+    SettingsWindow (juce::PropertiesFile& settings, std::function<void()> onPiecesChange, std::function<void()> onClosed,
+                    std::function<void()> onRenameLibrary);
     void closeButtonPressed() override { closed(); }
     void lookAndFeelChanged() override;
 

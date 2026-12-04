@@ -2,7 +2,7 @@
 #include "ThemeSettings.h"
 
 SettingsWindow::SettingsWindow (juce::PropertiesFile& settings, std::function<void()> onPiecesChange,
-                                std::function<void()> onClosed)
+                                std::function<void()> onClosed, std::function<void()> onRenameLibrary)
     : DocumentWindow ("Settings", juce::Desktop::getInstance().getDefaultLookAndFeel()
                                       .findColour (juce::ResizableWindow::backgroundColourId),
                       DocumentWindow::closeButton | DocumentWindow::minimiseButton),
@@ -15,7 +15,9 @@ SettingsWindow::SettingsWindow (juce::PropertiesFile& settings, std::function<vo
     auto* pieces = new PieceDefaultsEditor (settings);
     pieces->onChange = std::move (onPiecesChange);
     tabs->addTab ("Kit pieces", background, pieces, true);
-    tabs->addTab ("Files and folders", background, new FileSettingsEditor (settings), true);
+    auto* files = new FileSettingsEditor (settings);
+    files->onRenameLibrary = std::move (onRenameLibrary);
+    tabs->addTab ("Files and folders", background, files, true);
     tabs->addTab ("Theme", background, new ThemeSettingsEditor (settings), true);
     tabs->setSize (760, 580);
     setContentOwned (tabs, true);
