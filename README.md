@@ -190,10 +190,9 @@ table column shows what it does instead of running it. Click **Help** again to l
    each Mixer channel), then pick those three outputs here. The instruments are built the way Pearl's
    are: kick, snare and toms get a close mic and a stereo room (their overheads go into the room
    pair), crashes, splashes and chinas stereo overheads and room, rides, hi-hats and percussion all
-   three. By default they are then mixed back into one sound when converting: the stock Mimic plays an
-   instrument with separate mics on one side. Tick **Keep them apart in the instrument** to build them with
-   their mics apart. Those files are 3 to 5 times bigger, but the Mimic preloads the same amount of each hit
-   (the first 32768 values), so the memory a kit needs stays about the same.
+   three. Their files are 3 to 5 times bigger, but the Mimic preloads the same amount of each hit (the
+first 32768 values), so the memory a kit needs stays about the same. Not tried yet on a Mimic: if yours won't play
+   them apart, tick **Build them as one mix anyway**, which mixes them back into one sound when converting.
    Recording a kit again finds the hits already made: each zone folder's `recording.txt` says how
    they were made (note, pedal, velocities, mics, length, plugin). **Record what's missing** keeps those
    made the same way and records the rest, to finish a recording that stopped or after changing a few
