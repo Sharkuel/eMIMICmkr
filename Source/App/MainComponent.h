@@ -164,6 +164,9 @@ private:
     // Separate mics: which plugin outputs carry the close mics, overheads and room (by bus name).
     juce::TextButton micsButton;
     void chooseMics();
+    void nameOutputs();
+    // Names given to the loaded plugin's outputs ("Stereo 2" -> "Overheads"), for the Mics menu.
+    juce::StringPairArray outputNames() const;
     void startRecording (const emk::KitMap&, const emk::BatchRecorder::Settings&);
     emk::BatchRecorder::Settings recordSettings();
     // Kits queued to record one after another (RecordQueue), say overnight.

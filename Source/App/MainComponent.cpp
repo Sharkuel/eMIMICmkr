@@ -1439,13 +1439,56 @@ emk::HitRenderer::Settings MainComponent::renderSettings() const
     return s;
 }
 
+juce::StringPairArray MainComponent::outputNames() const
+{
+    juce::StringPairArray given;
+    if (plugin == nullptr)
+        return given;
+    for (const auto& line : juce::StringArray::fromLines (settings->getValue ("outputNames " + plugin->getName())))
+        if (line.containsChar ('\t') && line.fromFirstOccurrenceOf ("\t", false, false).isNotEmpty())
+            given.set (line.upToFirstOccurrenceOf ("\t", false, false), line.fromFirstOccurrenceOf ("\t", false, false));
+    return given;
+}
+
+void MainComponent::nameOutputs()
+{
+    if (plugin == nullptr)
+        return;
+    const auto names = emk::HitRenderer::outputBusNames (*plugin);
+    const auto given = outputNames();
+    auto* w = new juce::AlertWindow ("Name outputs",
+                                     "What " + plugin->getName() + " sends to each output, as routed in its own "
+                                     "mixer (\"Overheads\", \"Room\"...). The plugin only gives the hosts generic "
+                                     "names, so these are yours, kept for this plugin. Leave one empty to show its "
+                                     "own name.",
+                                     juce::MessageBoxIconType::NoIcon, this);
+    for (const auto& n : names)
+        w->addTextEditor (n, given[n], n);
+    w->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, names] (int result)
+    {
+        if (result == 1)
+        {
+            juce::StringArray lines;
+            for (const auto& n : names)
+                if (const auto label = w->getTextEditorContents (n).trim().removeCharacters ("\t\r\n"); label.isNotEmpty())
+                    lines.add (n + "\t" + label);
+            settings->setValue ("outputNames " + plugin->getName(), lines.joinIntoString ("\n"));
+        }
+        chooseMics();
+    }), true);
+}
+
 void MainComponent::chooseMics()
 {
     if (plugin == nullptr)
         return setStatus ("Load a plugin first: the mics are picked from its outputs.");
     const auto names = emk::HitRenderer::outputBusNames (*plugin);
+    const auto given = outputNames();
     juce::StringArray choices { "(none)" };
-    choices.addArray (names);
+    for (const auto& n : names)
+        choices.add (given[n].isNotEmpty() ? given[n] + " (" + n + ")" : n);
 
     auto* w = new juce::AlertWindow ("Mics",
                                      "Separate mics records the close mics, the overheads and the room from "
@@ -1470,6 +1513,7 @@ void MainComponent::chooseMics()
     w->addCustomComponent (mix.get());
     w->addButton ("Separate mics", 1);
     w->addButton ("One mix", 2);
+    w->addButton ("Name outputs...", 3);
     w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w, names, mix = std::move (mix)] (int result)
     {
@@ -1492,6 +1536,17 @@ void MainComponent::chooseMics()
         {
             settings->setValue ("separateMics", false);
             setStatus ("One mix: kits are recorded from the plugin's main output.");
+        }
+        else if (result == 3)
+        {
+            // Back in this menu after naming, with the outputs picked here still picked.
+            for (auto* key : { "micClose", "micOverheads", "micRoom" })
+            {
+                const int at = w->getComboBoxComponent (key)->getSelectedItemIndex() - 1;
+                settings->setValue (key, juce::isPositiveAndBelow (at, names.size()) ? names[at] : juce::String());
+            }
+            juce::MessageManager::callAsync ([this] { nameOutputs(); });
+            return;
         }
         showMics();
     }), true);
