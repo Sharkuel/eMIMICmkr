@@ -15,6 +15,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "../../Source/Core/MimicKit.h"
 #include "../../Source/Core/WavToMci.h"
+#include "../../Source/Core/LibraryRename.h"
 #include <cstdio>
 #include <random>
 
@@ -792,6 +793,74 @@ void checkPlayer()
            "player flags a layer louder than the next");
 }
 
+void checkLibraryRename()
+{
+    check (LibraryRename::renamedName ("SD3 - Kick", "SD3", "Drum Factory") == "Drum Factory - Kick", "library before the name");
+    check (LibraryRename::renamedName ("KICK - SD3 MILL", "SD3 Mill", "Factory") == "KICK - FACTORY", "library after, upper case");
+    check (LibraryRename::renamedName ("Sd3 Mill - Kick", "SD3 Mill", "drum factory") == "Drum Factory - Kick", "title case");
+    check (LibraryRename::renamedName ("22 Kick", "SD3", "Mill") == "22 Kick", "a name without the library stays");
+
+    juce::TemporaryFile dir;
+    const auto root = dir.getFile();
+    root.createDirectory();
+    mci::Samples s (3000, 1 << 16);
+    mci::Articulation a;
+    a.name = "Center";
+    a.zoneType = 1;
+    a.layers = { { s } };
+    juce::Array<juce::File> files;
+    auto add = [&] (const juce::String& name, const juce::String& type, const juce::String& lib)
+    {
+        const auto file = root.getChildFile (name + ".mci");
+        check (mci::writeMciFile (mci::buildInstrument (name, type, { a }, WavToMci::thumbnail(), lib), file).wasOk(),
+               "write instrument");
+        files.add (file);
+    };
+    add ("Wrong - Kick", "Kick", "Wrong");
+    add ("14 Snare", "Snare", "Wrong");
+    add ("12 Tom", "Tom", "Other");
+    const auto before = mci::readMci (files[1]);
+    const auto templateFile = root.getChildFile ("template.kit");
+    check (mci::writeKitFile (templateKit(), templateFile).wasOk(), "write template");
+    const auto kitOut = MimicKit::kitFile (root, "My Kit");
+    MimicKit::buildFile (files, templateFile, kitOut);
+    templateFile.deleteFile();
+    const auto recording = root.getChildFile ("rec").getChildFile ("Kick");
+    recording.createDirectory();
+    recording.getChildFile (WavToMci::infoFile).replaceWithText ("name: Kick\nlibrary: Wrong\n", false, false, "\n");
+
+    const auto libs = LibraryRename::libraries ({ root });
+    check (libs.size() == 2 && libs.at ("Wrong") == 2 && libs.at ("Other") == 1, "libraries found");
+
+    const auto report = LibraryRename::rename ({ root }, "Wrong", "Right");
+    check (report.instruments.size() == 2 && report.kits.size() == 1 && report.infoFiles.size() == 1
+           && report.failed.isEmpty(), "rename report");
+    const auto kick = root.getChildFile ("Right - Kick.mci");
+    check (kick.existsAsFile() && ! files[0].exists(), "the file follows the name");
+    const auto k = mci::readSettings (kick);
+    check (k.getString ("INST0insnam") == "Right - Kick" && k.getString ("INST0libnam") == "Right", "instrument renamed");
+    auto after = mci::readMci (files[1]);
+    check (after.getString ("INST0libnam") == "Right" && after.getString ("INST0insnam") == "14 Snare"
+           && after.heads == before.heads && after.data == before.data && after.image == before.image, "audio kept");
+    after.set ("INST0libnam", mci::Value::ofString ("Wrong"));
+    check (mci::writeMci (after) == mci::writeMci (before), "only the library changed");
+    check (mci::readSettings (files[2]).getString ("INST0libnam") == "Other", "other libraries left alone");
+
+    const auto kit = mci::readSettings (kitOut);
+    check (kit.getString ("insstCSKicklsin") == "Right - Kick" && kit.getString ("insstCSKicklsln") == "Right"
+           && kit.getString ("insstCSSnarelsin") == "14 Snare" && kit.getString ("insstCSSnarelsln") == "Right"
+           && kit.getString ("insstCSTom 1lsln") == "Other", "kit slots follow");
+    check (recording.getChildFile (WavToMci::infoFile).loadFileAsString() == "name: Kick\nlibrary: Right\n", "mimic.txt follows");
+
+    // A rename onto a name and library already there is refused.
+    add ("Right - Kick 2", "Kick", "Wrong");
+    mci::writeMciFile ([&] { auto f = mci::readMci (root.getChildFile ("Right - Kick 2.mci"));
+                             f.set ("INST0insnam", mci::Value::ofString ("Wrong - Kick")); return f; }(),
+                       root.getChildFile ("Right - Kick 2.mci"));
+    const auto clash = LibraryRename::rename ({ root }, "Wrong", "Right");
+    check (clash.instruments.isEmpty() && clash.failed.size() == 1, "a clash is refused");
+}
+
 int main (int argc, char** argv)
 {
     juce::StringArray args;
@@ -831,6 +900,7 @@ int main (int argc, char** argv)
         checkInstrumentEdit();
         checkAutoMatch();
         checkNameStyle();
+        checkLibraryRename();
     }
     catch (const std::exception& e)
     {

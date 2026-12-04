@@ -37,13 +37,15 @@ public:
     void resized() override;
     void lookAndFeelChanged() override;   // the theme's colours
 
+    std::function<void()> onRenameLibrary;
+
 private:
     void store();
     void showExamples();
 
     juce::PropertiesFile& settings;
     juce::GroupComponent folderGroup { {}, "MIMIC FILES" }, namesGroup { {}, "INSTRUMENT NAMES" },
-        afterGroup { {}, "AFTER CONVERTING" };
+        afterGroup { {}, "AFTER CONVERTING" }, libraryGroup { {}, "LIBRARY NAMES" };
     juce::Label layoutLabel { {}, "Put them in" }, layoutExample;
     juce::ComboBox layoutChoice;
     juce::Label caseLabel { {}, "Letters" }, libraryLabel { {}, "Library name" }, lengthLabel { {}, "Shorten to" };
@@ -52,6 +54,8 @@ private:
     juce::Label nameExample;
     juce::ToggleButton deleteWavs { "Delete the WAV hits of a recorded kit once its Mimic files are built" };
     juce::Label deleteNote;
+    juce::TextButton renameLibrary { "Rename a library..." };
+    juce::Label renameNote;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FileSettingsEditor)
 };

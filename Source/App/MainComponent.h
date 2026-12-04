@@ -165,6 +165,9 @@ private:
     juce::TextButton micsButton;
     void chooseMics();
     void nameOutputs();
+    // Settings > Files and folders > Rename a library: a library's instruments, kits and mimic.txt.
+    void renameLibrary();
+    std::unique_ptr<juce::AlertWindow> renameDialog;
     // Names given to the loaded plugin's outputs ("Stereo 2" -> "Overheads"), for the Mics menu.
     juce::StringPairArray outputNames() const;
     void startRecording (const emk::KitMap&, const emk::BatchRecorder::Settings&);

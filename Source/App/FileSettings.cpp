@@ -67,7 +67,7 @@ int removeRecordedWavs (const juce::File& kitFolder, const juce::File& keep)
 //==============================================================================
 FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
 {
-    for (auto* g : { &folderGroup, &namesGroup, &afterGroup })
+    for (auto* g : { &folderGroup, &namesGroup, &afterGroup, &libraryGroup })
         addAndMakeVisible (g);
 
     layoutChoice.addItem ("The kit's folder, next to its WAV hits", 1);
@@ -109,6 +109,10 @@ FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
     deleteNote.setText ("Only hits eMIMICmkr recorded are removed, and only once every piece of the kit built "
                         "without errors. Convert WAV folder never deletes anything.",
                         juce::dontSendNotification);
+    renameLibrary.setTooltip ("For instruments built with the wrong library name: renames a library in a folder of "
+                              ".mci files, or on the Mimic, with the kits that load them.");
+    renameLibrary.onClick = [this] { if (onRenameLibrary) onRenameLibrary(); };
+    renameNote.setText ("Also renames instrument names that hold the library (SD3 - Kick).", juce::dontSendNotification);
     lookAndFeelChanged();
     deleteNote.setJustificationType (juce::Justification::topLeft);
     deleteNote.setMinimumHorizontalScale (1.0f);   // wraps instead of squeezing
@@ -116,7 +120,8 @@ FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
     for (auto* c : { (juce::Component*) &layoutLabel, (juce::Component*) &layoutChoice, (juce::Component*) &layoutExample,
                      (juce::Component*) &caseLabel, (juce::Component*) &caseChoice, (juce::Component*) &libraryLabel,
                      (juce::Component*) &libraryChoice, (juce::Component*) &lengthLabel, (juce::Component*) &maxLength,
-                     (juce::Component*) &nameExample, (juce::Component*) &deleteWavs, (juce::Component*) &deleteNote })
+                     (juce::Component*) &nameExample, (juce::Component*) &deleteWavs, (juce::Component*) &deleteNote,
+                     (juce::Component*) &renameLibrary, (juce::Component*) &renameNote })
         addAndMakeVisible (c);
     for (auto* l : { &layoutExample, &nameExample })
     {
@@ -180,7 +185,7 @@ juce::Rectangle<int> nextRow (juce::Rectangle<int>& inside)
 
 void FileSettingsEditor::lookAndFeelChanged()
 {
-    for (auto* l : { &deleteNote, &layoutExample, &nameExample })
+    for (auto* l : { &deleteNote, &layoutExample, &nameExample, &renameNote })
         l->setColour (juce::Label::textColourId, Theme::current().text.withAlpha (0.7f));
 }
 
@@ -209,4 +214,9 @@ void FileSettingsEditor::resized()
     box = groupBox (area, afterGroup, 3);
     deleteWavs.setBounds (nextRow (box));
     deleteNote.setBounds (box.withTrimmedLeft (26));
+
+    box = groupBox (area, libraryGroup, 1);
+    r = nextRow (box);
+    renameLibrary.setBounds (r.removeFromLeft (180));
+    renameNote.setBounds (r.withTrimmedLeft (gap));
 }

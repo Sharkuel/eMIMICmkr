@@ -55,7 +55,8 @@ target_sources(eMIMICmkr PRIVATE
     Source/Core/MimicImage.cpp
     Source/Core/MimicDrive.cpp
     Source/Core/PieceDefaults.cpp
-    Source/Core/NameStyle.cpp)
+    Source/Core/NameStyle.cpp
+    Source/Core/LibraryRename.cpp)
 
 target_compile_definitions(eMIMICmkr PRIVATE
     JUCE_PLUGINHOST_VST3=1
@@ -128,7 +129,8 @@ target_sources(eMIMICmkr_mci_tests PRIVATE
     Source/Core/MimicKit.cpp
     Source/Core/WavToMci.cpp
     Source/Core/PieceDefaults.cpp
-    Source/Core/NameStyle.cpp)
+    Source/Core/NameStyle.cpp
+    Source/Core/LibraryRename.cpp)
 target_compile_definitions(eMIMICmkr_mci_tests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(eMIMICmkr_mci_tests PRIVATE
     juce::juce_audio_basics
