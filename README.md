@@ -114,7 +114,8 @@ table column shows what it does instead of running it. Click **Help** again to l
    MIDI input map to its Roland TD preset (Superior Drummer 3: Settings > MIDI In/E-Drums) so
    the notes match and the hi-hat opens and closes with CC4. Every cell of the table can be
    edited: double-click a note to change it, untick a zone to skip it.
-3. Select a row and **Listen to zone** to check the note plays the right sound. Other ways to
+3. Select a row and **Listen to zone** to check the note plays the right sound (at the velocity set under
+   it, 127 by default: drag the slider or type a number to hear softer hits). Other ways to
    build the map, since each library maps notes its own way:
    - **Learn notes**: select a row, hit the pad or key on your e-kit or MIDI keyboard (or click
      the drum in the plugin's window: the app first plays every note once and matches the click
