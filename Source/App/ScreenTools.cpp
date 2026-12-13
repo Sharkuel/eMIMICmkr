@@ -315,7 +315,7 @@ juce::Rectangle<int> CaptureView::imageArea() const
     if (! shot.isValid())
         return {};
     return juce::RectanglePlacement (juce::RectanglePlacement::centred)
-        .appliedTo (shot.getBounds().toFloat(), getLocalBounds().toFloat())
+        .appliedTo (shot.getBounds().toFloat(), getLocalBounds().withTrimmedTop (bannerHeight).toFloat())
         .toNearestInt();
 }
 
@@ -337,7 +337,7 @@ void CaptureView::paint (juce::Graphics& g)
         g.drawRect (box.expanded (1), 2);
     }
 
-    auto banner = getLocalBounds().removeFromTop (44).reduced (getWidth() / 6, 6);
+    auto banner = getLocalBounds().removeFromTop (bannerHeight).reduced (getWidth() / 6, 6);
     g.setColour (juce::Colours::black.withAlpha (0.8f));
     g.fillRoundedRectangle (banner.toFloat(), 6.0f);
     g.setColour (juce::Colours::white);
@@ -377,7 +377,7 @@ void CaptureView::mouseUp (const juce::MouseEvent& e)
                             .getSmallestIntegerContainer()
                             .getIntersection (shot.getBounds());
     if (! pixels.isEmpty() && onBox)
-        onBox (shot.getClippedImage (pixels).createCopy(), e.getPosition());
+        onBox (shot.getClippedImage (pixels).createCopy(), e.getScreenPosition());
 }
 
 bool CaptureView::keyPressed (const juce::KeyPress& key)

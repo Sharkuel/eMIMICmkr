@@ -42,6 +42,7 @@ target_sources(eMIMICmkr PRIVATE
     Source/App/ThemeSettings.cpp
     Source/App/PluginScanner.cpp
     Source/App/ScreenTools.cpp
+    Source/App/WindowCapture.cpp
     Source/Core/KitMap.cpp
     Source/Core/HitRenderer.cpp
     Source/Core/BatchRecorder.cpp
@@ -57,6 +58,12 @@ target_sources(eMIMICmkr PRIVATE
     Source/Core/PieceDefaults.cpp
     Source/Core/NameStyle.cpp
     Source/Core/LibraryRename.cpp)
+
+if(APPLE)
+    # The plugin window's picture (Capture from plugin), on macOS 14 and newer.
+    target_sources(eMIMICmkr PRIVATE Source/App/WindowCapture_mac.mm)
+    target_link_libraries(eMIMICmkr PRIVATE "-weak_framework ScreenCaptureKit")
+endif()
 
 target_compile_definitions(eMIMICmkr PRIVATE
     JUCE_PLUGINHOST_VST3=1

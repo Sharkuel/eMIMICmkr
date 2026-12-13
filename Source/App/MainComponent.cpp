@@ -912,7 +912,7 @@ void MainComponent::showImageMenu (int row)
                 setStatus (error);
         }
         if (choice == 3)
-            startCapture();
+            startCapture (true);
         if (choice == 5)
             settings->setValue ("nameFromPicture", settings->getValue ("nameFromPicture") == "always" ? "ask" : "always");
         if (choice == 4)
@@ -926,10 +926,35 @@ void MainComponent::showImageMenu (int row)
     });
 }
 
-void MainComponent::startCapture()
+void MainComponent::startCapture (bool wholeScreen)
 {
     if (captureView != nullptr)
         return;
+    // The plugin's own window, taken with the system's own calls: no screenshot tool, and other
+    // windows on top don't matter. Failing that (or for "Capture from the screen..."), the screen.
+    if (! wholeScreen && plugin != nullptr)
+    {
+        showPluginWindow();
+        if (pluginWindow != nullptr && pluginWindow->isVisible())
+        {
+            pluginWindow->toFront (false);
+            setStatus ("Taking a picture of the plugin's window...");
+            juce::Timer::callAfterDelay (300, [safe = juce::Component::SafePointer<MainComponent> (this)]
+            {
+                if (safe == nullptr || safe->captureView != nullptr)
+                    return;
+                juce::String error;
+                const auto shot = safe->pluginWindow != nullptr ? ScreenTools::grabWindow (*safe->pluginWindow, error)
+                                                                : juce::Image();
+                if (shot.isValid())
+                    safe->showCapture (shot, {});
+                else
+                    safe->startCapture (true);
+            });
+            return;
+        }
+    }
+
     // Out of the way while the screenshot is taken, so the plugin's window shows.
     auto* window = getTopLevelComponent();
     const auto& displays = juce::Desktop::getInstance().getDisplays();
@@ -949,36 +974,66 @@ void MainComponent::startCapture()
             return safe->setStatus (error);
         juce::Displays::Display where;
         where.totalArea = area;
-        safe->captureView = std::make_unique<ScreenTools::CaptureView> (ScreenTools::displayPart (shot, where));
-        auto& view = *safe->captureView;
-        view.onBox = [safe] (const juce::Image& crop, juce::Point<int> at)
-        {
-            if (safe != nullptr)
-                safe->useCapture (crop, at);
-        };
-        view.onClose = [safe]
-        {
-            juce::MessageManager::callAsync ([safe]
-            {
-                if (safe == nullptr || safe->captureView == nullptr)
-                    return;
-                juce::Desktop::getInstance().setKioskModeComponent (nullptr, false);
-                safe->captureView = nullptr;
-                safe->getTopLevelComponent()->toFront (true);
-            });
-        };
-        view.setBounds (area);
-        view.addToDesktop (juce::ComponentPeer::windowAppearsOnTaskbar);
-        view.setVisible (true);
-        juce::Desktop::getInstance().setKioskModeComponent (&view, false);
-        view.toFront (true);
-        view.grabKeyboardFocus();
-        const int row = safe->table.getSelectedRow();
-        if (juce::isPositiveAndBelow (row, safe->kitMap.zones.size()))
-            view.setMessage ("Drag a box around " + safe->kitMap.zones[row].piece + "'s picture or name in the plugin, "
-                             "then choose what it is. Esc or right-click when done.");
-        safe->setStatus ({});
+        safe->showCapture (ScreenTools::displayPart (shot, where), area);
     });
+}
+
+void MainComponent::showCapture (const juce::Image& shot, juce::Rectangle<int> screenArea)
+{
+    // A screenshot fills its screen; a picture of the plugin's window opens in a window of its size.
+    captureView = std::make_unique<ScreenTools::CaptureView> (shot);
+    auto& view = *captureView;
+    auto safe = juce::Component::SafePointer<MainComponent> (this);
+    view.onBox = [safe] (const juce::Image& crop, juce::Point<int> at)
+    {
+        if (safe != nullptr)
+            safe->useCapture (crop, at);
+    };
+    view.onClose = [safe]
+    {
+        juce::MessageManager::callAsync ([safe]
+        {
+            if (safe == nullptr || safe->captureView == nullptr)
+                return;
+            juce::Desktop::getInstance().setKioskModeComponent (nullptr, false);
+            safe->captureView = nullptr;
+            safe->getTopLevelComponent()->toFront (true);
+        });
+    };
+    const bool fullScreen = ! screenArea.isEmpty();
+    if (fullScreen)
+    {
+        view.setBounds (screenArea);
+        view.addToDesktop (juce::ComponentPeer::windowAppearsOnTaskbar);
+    }
+    else
+    {
+        const auto& displays = juce::Desktop::getInstance().getDisplays();
+        const auto* display = displays.getDisplayForRect (pluginWindow != nullptr ? pluginWindow->getScreenBounds()
+                                                                                  : getScreenBounds());
+        const auto room = (display != nullptr ? display->userArea : getScreenBounds()).reduced (40);
+        // At its own size where it fits (a high-DPI picture has more pixels than the window has points).
+        const double scale = display != nullptr ? display->scale : 1.0;
+        auto size = juce::Rectangle<int> (juce::roundToInt (shot.getWidth() / scale),
+                                          juce::roundToInt (shot.getHeight() / scale + ScreenTools::CaptureView::bannerHeight));
+        size = size.getIntersection ({ 0, 0, room.getWidth(), room.getHeight() });
+        view.setBounds (size.withCentre (pluginWindow != nullptr ? pluginWindow->getScreenBounds().getCentre()
+                                                                 : room.getCentre())
+                            .constrainedWithin (room));
+        view.setName ("Capture from plugin");
+        view.addToDesktop (juce::ComponentPeer::windowAppearsOnTaskbar | juce::ComponentPeer::windowHasTitleBar
+                           | juce::ComponentPeer::windowHasCloseButton);
+    }
+    view.setVisible (true);
+    if (fullScreen)
+        juce::Desktop::getInstance().setKioskModeComponent (&view, false);
+    view.toFront (true);
+    view.grabKeyboardFocus();
+    const int row = table.getSelectedRow();
+    if (juce::isPositiveAndBelow (row, kitMap.zones.size()))
+        view.setMessage ("Drag a box around " + kitMap.zones[row].piece + "'s picture or name in the plugin, "
+                         "then choose what it is. Esc or right-click when done.");
+    setStatus ({});
 }
 
 void MainComponent::useCapture (const juce::Image& crop, juce::Point<int> at)
