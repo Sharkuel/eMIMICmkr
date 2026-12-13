@@ -106,6 +106,10 @@ table column shows what it does instead of running it. Click **Help** again to l
    a plugin folder, then **Find plugins** again: the bridged copies land in `~/.vst3/yabridge`.
    A plugin that failed or took over 5 minutes to open is skipped; remove it from the Find plugins
    list and scan again to retry it.
+   The plugin you used last reopens, with its kit, when eMIMICmkr starts. If eMIMICmkr didn't
+   close normally last time (it crashed, or was killed because the plugin kept it from responding),
+   it starts without the plugin instead. Hold Shift while it starts, or run `eMIMICmkr --no-plugin`,
+   to skip the reopen yourself.
 2. Pick the note map. **e-drum (Roland TD, hi-hat on CC4)** is the default: set the plugin's
    MIDI input map to its Roland TD preset (Superior Drummer 3: Settings > MIDI In/E-Drums) so
    the notes match and the hi-hat opens and closes with CC4. Every cell of the table can be
