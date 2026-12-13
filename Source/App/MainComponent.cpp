@@ -430,6 +430,8 @@ MainComponent::~MainComponent()
     }
     pluginWindow = nullptr;
     plugin = nullptr;
+    settings->setValue ("reopeningPlugin", false);   // closed normally: reopen it next time
+    settings->saveIfNeeded();
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -1294,20 +1296,25 @@ void MainComponent::reopenLastPlugin()
     juce::MemoryBlock state;
     if (last.isEmpty() || pluginChoice.getText() != last || ! lastStateFile().loadFileAsData (state))
         return;
-    // Should the plugin bring eMIMICmkr down as it opens, the next start leaves it closed.
+    // Set while a plugin is open and cleared when eMIMICmkr quits normally. Still set now means the
+    // last session ended with the plugin open, without quitting: it crashed, or it hung (MODO DRUM
+    // through yabridge can keep the app all but frozen) and was killed. Reopening it would most
+    // likely do the same again, so it's left closed this once.
     if (settings->getBoolValue ("reopeningPlugin", false))
     {
         settings->setValue ("reopeningPlugin", false);
-        return setStatus ("eMIMICmkr closed while it reopened " + last + " last time, so it was left closed. "
-                          "Load it with the Load button.");
+        settings->saveIfNeeded();
+        return setStatus ("eMIMICmkr didn't close normally last time, with " + last + " open, so it was left "
+                          "closed. Load it with the Load button.");
     }
-    settings->setValue ("reopeningPlugin", true);
-    settings->saveIfNeeded();
+    // Shift held at start-up, or eMIMICmkr --no-plugin: start without it.
+    if (juce::ModifierKeys::getCurrentModifiersRealtime().isShiftDown()
+        || juce::JUCEApplicationBase::getCommandLineParameterArray().contains ("--no-plugin"))
+        return setStatus (last + " was left closed. Load it with the Load button.");
     loadSelectedPlugin (&state);
-    settings->setValue ("reopeningPlugin", false);
-    settings->saveIfNeeded();
     if (plugin != nullptr)
-        setStatus ("Reopened " + plugin->getName() + " as it was when eMIMICmkr closed.");
+        setStatus ("Reopened " + plugin->getName() + " as it was when eMIMICmkr closed. Should it ever keep "
+                   "eMIMICmkr from responding, close eMIMICmkr: it starts without the plugin next time.");
 }
 
 void MainComponent::loadSelectedPlugin (const juce::MemoryBlock* state)
@@ -1327,6 +1334,9 @@ void MainComponent::loadSelectedPlugin (const juce::MemoryBlock* state)
         return;
     }
     settings->setValue ("lastPlugin", chosen);
+    // Written before the plugin opens, so a crash or a kill from here on is known at the next start.
+    settings->setValue ("reopeningPlugin", true);
+    settings->saveIfNeeded();
 
     setLive (false);
     pluginWindow = nullptr;
