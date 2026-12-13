@@ -163,6 +163,7 @@ private:
                      lighter { "Stock sound limits" };
     // Separate mics: which plugin outputs carry the close mics, overheads and room (by bus name).
     juce::TextButton micsButton;
+    juce::Slider listenVelocity;   // the velocity Listen to zone plays at
     void chooseMics();
     void nameOutputs();
     // Settings > Files and folders > Rename a library: a library's instruments, kits and mimic.txt.

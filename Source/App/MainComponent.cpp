@@ -299,6 +299,13 @@ MainComponent::MainComponent()
     loadButton.onClick = [this] { loadSelectedPlugin(); };
     showButton.onClick = [this] { showPluginWindow(); };
     auditionButton.onClick = [this] { auditionSelectedZone(); };
+    listenVelocity.setSliderStyle (juce::Slider::LinearHorizontal);
+    listenVelocity.setTextBoxStyle (juce::Slider::TextBoxRight, false, 36, 20);
+    listenVelocity.setRange (1, 127, 1);
+    listenVelocity.setDoubleClickReturnValue (true, 127);
+    listenVelocity.setValue (settings->getIntValue ("listenVelocity", 127), juce::dontSendNotification);
+    listenVelocity.onValueChange = [this] { settings->setValue ("listenVelocity", (int) listenVelocity.getValue()); };
+    addAndMakeVisible (listenVelocity);
     recordButton.onClick = [this] { recordKit(); };
     queueButton.onClick = [this] { showQueue(); };
     findButton.onClick = [this] { findNotes(); };
@@ -458,6 +465,7 @@ void MainComponent::resized()
     logoArea = side.removeFromTop (110).withSizeKeepingCentre (110, 110);
     side.removeFromTop (gap);
     auditionButton.setBounds (side.removeFromTop (bigH));
+    listenVelocity.setBounds (side.removeFromTop (buttonH));
     side.removeFromTop (gap);
     captureButton.setBounds (side.removeFromBottom (bigH));
     // A frame around rows of buttons; each row is shared out between its buttons.
@@ -654,7 +662,10 @@ void MainComponent::setUpHelp()
          "are deleted once converted. Anything left at its default changes nothing.");
     add (saveToPath, "Save to", "Where recordings go: <this folder>/<kit name>, with the Mimic files in it.");
     add (saveToButton, "Change...", "Picks the folder recordings and Mimic files are saved to.");
-    add (auditionButton, "Listen to zone", "Plays the selected row's note through the plugin, at full strength.");
+    add (auditionButton, "Listen to zone", "Plays the selected row's note through the plugin, at the velocity set below it.");
+    add (listenVelocity, "Velocity",
+         "The velocity Listen to zone plays at, 1 to 127 (127 is the hardest hit). Drag it or type a number. "
+         "Double-click: 127.");
     add (fitLimits, "Fit Editor limits",
          "Keeps each instrument within the most wave cells the Mimic Instrument Editor allows (kick 64, snare 300, "
          "tom 200, cymbal 200, ride 300), sharing them out between its zones. With Stock sound limits on, it uses "
@@ -1383,10 +1394,11 @@ void MainComponent::auditionSelectedZone()
 
     setLive (false);
     const auto zone = kitMap.zones[row];
+    const int velocity = (int) listenVelocity.getValue();
     juce::AudioBuffer<float> hit;
     {
         emk::HitRenderer renderer (*plugin, renderSettings());
-        hit = emk::HitRenderer::mixDown (renderer.renderHit (zone.note, 100, zone.cc4));
+        hit = emk::HitRenderer::mixDown (renderer.renderHit (zone.note, velocity, zone.cc4));
     }
     plugin->prepareToPlay (sampleRate, blockSize);
     setLive (true);
@@ -1407,7 +1419,7 @@ void MainComponent::auditionSelectedZone()
     playing = std::make_unique<juce::MemoryAudioSource> (stereo, true, false);
     player.setSource (playing.get());
 
-    setStatus (zone.piece + " " + zone.label + ", note " + juce::String (zone.note) + " at velocity 100: "
+    setStatus (zone.piece + " " + zone.label + ", note " + juce::String (zone.note) + " at velocity " + juce::String (velocity) + ": "
                + juce::String (hit.getNumSamples() / sampleRate, 2) + " s. Saved to " + file.getFullPathName());
 }
 
