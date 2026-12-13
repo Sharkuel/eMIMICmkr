@@ -112,7 +112,8 @@ private:
     void setImage (int row, const juce::Image&, const juce::File& source = {});
     void offerNameFrom (int row, const juce::File& picture);
     void showImageMenu (int row);
-    void startCapture();
+    void startCapture (bool wholeScreen = false);
+    void showCapture (const juce::Image& shot, juce::Rectangle<int> screenArea);
     void useCapture (const juce::Image& crop, juce::Point<int> at);
     std::unique_ptr<ScreenTools::CaptureView> captureView;
     std::set<int> soundingNotes;   // from the last "Find notes", to flag rows that play nothing

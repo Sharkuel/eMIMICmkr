@@ -172,8 +172,12 @@ table column shows what it does instead of running it. Click **Help** again to l
      "5x14 DW Timeless Timber Maple" and "YamahaVintage.png" "Yamaha Vintage" (the Image menu's last item does it without asking). With SD3, names and pictures are remembered by SD3's ID
      for the drum and come back in every kit that uses it. Mimic kit presets find instruments by
      name, so settle the names before saving kit presets on the Mimic.
-   - **Capture...**: takes a screenshot (with grim on Hyprland and Sway, Spectacle on KDE, or
-     gnome-screenshot, scrot, maim or ImageMagick on Linux; built in on macOS and Windows) and shows it full screen. Drag a box
+   - **Capture...**: **Capture from plugin** takes a picture of the plugin's window itself, with the
+     system's own calls (no screenshot tool, and windows on top of it don't get in the way; macOS 14 or
+     newer, which asks once for Screen Recording permission), and shows it in a window. If that can't be
+     done, and for **Capture from the screen...** in an Image cell's menu, it takes a screenshot (with grim
+     on Hyprland and Sway, Spectacle on KDE, or gnome-screenshot, scrot, maim or ImageMagick on Linux;
+     built in on macOS and Windows) and shows it full screen. Drag a box
      around a piece's picture or name in the plugin's window and choose **Picture of**, **Name
      of** or **Library name**; names are read from the picture with
      [Tesseract OCR](https://github.com/tesseract-ocr/tesseract), which must be installed. Esc
