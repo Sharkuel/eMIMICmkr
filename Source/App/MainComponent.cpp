@@ -298,7 +298,14 @@ MainComponent::MainComponent()
     pluginSearch.onReturnKey = [this] { pluginChoice.showPopup(); };
     loadButton.onClick = [this] { loadSelectedPlugin(); };
     showButton.onClick = [this] { showPluginWindow(); };
-    auditionButton.onClick = [this] { auditionSelectedZone(); };
+    auditionButton.addMouseListener (&listenClick, false);
+    auditionButton.onClick = [this]
+    {
+        // Left of the button plays soft, right hard; the slider shows (and keeps) where it landed.
+        if (std::exchange (listenClick.clicked, false))
+            listenVelocity.setValue (juce::jlimit (1, 127, 1 + juce::roundToInt (juce::jlimit (0.0f, 1.0f, listenClick.at) * 126.0f)));
+        auditionSelectedZone();
+    };
     listenVelocity.setSliderStyle (juce::Slider::LinearHorizontal);
     listenVelocity.setTextBoxStyle (juce::Slider::TextBoxRight, false, 36, 20);
     listenVelocity.setRange (1, 127, 1);
@@ -664,10 +671,12 @@ void MainComponent::setUpHelp()
          "are deleted once converted. Anything left at its default changes nothing.");
     add (saveToPath, "Save to", "Where recordings go: <this folder>/<kit name>, with the Mimic files in it.");
     add (saveToButton, "Change...", "Picks the folder recordings and Mimic files are saved to.");
-    add (auditionButton, "Listen to zone", "Plays the selected row's note through the plugin, at the velocity set below it.");
+    add (auditionButton, "Listen to zone",
+         "Plays the selected row's note through the plugin. Where you click sets the velocity: the left end plays "
+         "soft, the right end hard (127); the slider below shows it, and you can type an exact one there.");
     add (listenVelocity, "Velocity",
-         "The velocity Listen to zone plays at, 1 to 127 (127 is the hardest hit). Drag it or type a number. "
-         "Double-click: 127.");
+         "The velocity Listen to zone plays at, 1 to 127 (127 is the hardest hit), set by where you click the button "
+         "or here: drag it or type a number. Double-click: 127.");
     add (fitLimits, "Fit Editor limits",
          "Keeps each instrument within the most wave cells the Mimic Instrument Editor allows (kick 64, snare 300, "
          "tom 200, cymbal 200, ride 300), sharing them out between its zones. With Stock sound limits on, it uses "
@@ -2239,7 +2248,8 @@ void MainComponent::buildMimicKitWith (const juce::Array<juce::File>& instrument
 {
     // The kit is named after the folder of instruments ("Mimic" is the one Convert makes, inside the kit's folder).
     auto folder = instruments[0].getParentDirectory();
-    auto name = folder.getFileName() == "Mimic" ? folder.getParentDirectory().getFileName() : folder.getFileName();
+    auto name = folder.getFileName() == "Mimic" ? folder.getParentDirectory().getFileName()
+              : folder.hasFileExtension ("lib") ? folder.getFileNameWithoutExtension() : folder.getFileName();
 
     kitDialog = std::make_unique<juce::AlertWindow> ("Build Mimic kit",
                                                      juce::String (instruments.size()) + " instruments, starting from the kit\n"

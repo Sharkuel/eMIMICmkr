@@ -15,7 +15,7 @@ constexpr const char* deleteKey = "deleteWavsAfterConvert";
 
 Layout layout (juce::PropertiesFile& s)
 {
-    return (Layout) juce::jlimit (0, 2, s.getIntValue (layoutKey, 0));
+    return (Layout) juce::jlimit (0, 4, s.getIntValue (layoutKey, 0));
 }
 
 emk::NameStyle names (juce::PropertiesFile& s)
@@ -39,6 +39,8 @@ juce::File mimicFolder (Layout l, const juce::File& saveTo, const juce::String& 
     {
         case Layout::perKit:   return saveTo.getChildFile ("Mimic").getChildFile (kit);
         case Layout::together: return saveTo.getChildFile ("Mimic");
+        case Layout::kitLib:   return saveTo.getChildFile (kit).getChildFile (kit + ".lib");
+        case Layout::libPerKit: return saveTo.getChildFile ("Mimic").getChildFile (kit + ".lib");
         case Layout::inKitFolder:
         default:               return saveTo.getChildFile (kit).getChildFile ("Mimic");
     }
@@ -73,9 +75,12 @@ FileSettingsEditor::FileSettingsEditor (juce::PropertiesFile& s) : settings (s)
     layoutChoice.addItem ("The kit's folder, next to its WAV hits", 1);
     layoutChoice.addItem ("One Mimic folder, a folder per kit", 2);
     layoutChoice.addItem ("One Mimic folder, every kit together", 3);
+    layoutChoice.addItem ("The kit's folder, as <kit>.lib (for the Mimic's import)", 4);
+    layoutChoice.addItem ("One Mimic folder, a <kit>.lib per kit", 5);
     layoutChoice.setSelectedId ((int) FileSettings::layout (settings) + 1, juce::dontSendNotification);
     layoutChoice.setTooltip ("Where Convert puts a recorded kit's Mimic files (.mci). Choose folder... after a "
-                             "recording still puts them anywhere else.");
+                             "recording still puts them anywhere else. A folder named <kit>.lib can be imported on the Mimic "
+                             "as a whole (Settings > Files) without renaming it.");
 
     caseChoice.addItem ("As typed", 1);
     caseChoice.addItem ("UPPER CASE", 2);

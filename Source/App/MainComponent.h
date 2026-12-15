@@ -165,6 +165,17 @@ private:
     // Separate mics: which plugin outputs carry the close mics, overheads and room (by bus name).
     juce::TextButton micsButton;
     juce::Slider listenVelocity;   // the velocity Listen to zone plays at
+    /** Where Listen to zone was clicked, left (soft) to right (hard), for the velocity it plays at. */
+    struct ClickPosition final : juce::MouseListener
+    {
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            at = e.position.x / (float) juce::jmax (1, e.eventComponent->getWidth());
+            clicked = true;
+        }
+        float at = 1.0f;
+        bool clicked = false;   // false when the button was pressed from the keyboard
+    } listenClick;
     void chooseMics();
     void nameOutputs();
     // Settings > Files and folders > Rename a library: a library's instruments, kits and mimic.txt.

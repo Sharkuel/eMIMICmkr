@@ -114,8 +114,9 @@ table column shows what it does instead of running it. Click **Help** again to l
    MIDI input map to its Roland TD preset (Superior Drummer 3: Settings > MIDI In/E-Drums) so
    the notes match and the hi-hat opens and closes with CC4. Every cell of the table can be
    edited: double-click a note to change it, untick a zone to skip it.
-3. Select a row and **Listen to zone** to check the note plays the right sound (at the velocity set under
-   it, 127 by default: drag the slider or type a number to hear softer hits). Other ways to
+3. Select a row and **Listen to zone** to check the note plays the right sound. Where you click the button
+   sets the velocity: its left end plays soft, its right end hard (127). The slider under it shows the
+   velocity, and you can drag it or type one there. Other ways to
    build the map, since each library maps notes its own way:
    - **Learn notes**: select a row, hit the pad or key on your e-kit or MIDI keyboard (or click
      the drum in the plugin's window: the app first plays every note once and matches the click
@@ -235,7 +236,8 @@ first 32768 values), so the memory a kit needs stays about the same. Not tried y
    Build Mimic kit puts it in a Ride slot, or the first free Aux or Xtra slot.
    **Files and folders** sets where Convert puts a recorded kit's Mimic files (the kit's folder,
    `<Save to>/<kit>/Mimic`, by default; or one Mimic folder, `<Save to>/Mimic/<kit>`; or every kit together in
-   `<Save to>/Mimic`), how instrument names are written on the Mimic and in the .mci file names (as typed, UPPER,
+   `<Save to>/Mimic`; or as a `.lib` folder, `<Save to>/<kit>/<kit>.lib` or `<Save to>/Mimic/<kit>.lib`, which the
+   Mimic's own import (Settings > Files) takes as a whole without renaming), how instrument names are written on the Mimic and in the .mci file names (as typed, UPPER,
    lower or Title Case; the library name before or after it; shortened to a number of characters, the name giving
    way before the library, and two names that come out the same numbered 2, 3...), and whether a recorded kit's WAV
    hits are deleted once all its Mimic files built (off by default; Convert WAV folder never deletes anything, and a
