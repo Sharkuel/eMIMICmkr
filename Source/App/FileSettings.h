@@ -11,7 +11,9 @@ enum class Layout
 {
     inKitFolder = 0,   // <Save to>/<kit>/Mimic: next to the kit's WAV hits (the default)
     perKit,            // <Save to>/Mimic/<kit>: every kit's instruments under one Mimic folder
-    together           // <Save to>/Mimic: every kit's instruments in one folder
+    together,          // <Save to>/Mimic: every kit's instruments in one folder
+    kitLib,            // <Save to>/<kit>/<kit>.lib: next to the WAV hits, ready for the Mimic's import
+    libPerKit          // <Save to>/Mimic/<kit>.lib: a .lib folder per kit, under one Mimic folder
 };
 
 Layout layout (juce::PropertiesFile&);

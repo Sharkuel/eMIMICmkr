@@ -416,7 +416,9 @@ bool recordedWavsRemoved (const juce::File& root)
                     && snareInfo.existsAsFile()
                     && kitFolder.findChildFiles (juce::File::findFiles, true, emk::BatchRecorder::zoneInfoFile).isEmpty()
                     && FileSettings::mimicFolder (FileSettings::Layout::perKit, root, "A/B") == root.getChildFile ("Mimic").getChildFile ("AB")
-                    && FileSettings::mimicFolder (FileSettings::Layout::together, root, "x") == root.getChildFile ("Mimic");
+                    && FileSettings::mimicFolder (FileSettings::Layout::together, root, "x") == root.getChildFile ("Mimic")
+                    && FileSettings::mimicFolder (FileSettings::Layout::kitLib, root, "Kit 12") == root.getChildFile ("Kit 12").getChildFile ("Kit 12.lib")
+                    && FileSettings::mimicFolder (FileSettings::Layout::libPerKit, root, "A/B") == root.getChildFile ("Mimic").getChildFile ("AB.lib");
     std::printf ("remove recorded wavs %s (removed %d)\n", ok ? "ok" : "WRONG", removed);
     return ok;
 }
